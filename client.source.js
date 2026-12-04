@@ -83,6 +83,7 @@ window.__ModuleLoader__.load({
       "edit.open": "File changes",
       "edit.save": "Save",
       "edit.denied": "The workspace permissions denied this save. Your draft is still open.",
+      "edit.permission": "Your operating system denied access. Check the file and folder permissions, then retry. Your draft is still open.",
       "edit.saving": "Saving…",
       "edit.close": "Discard changes",
       "edit.resume": "Return to draft",
@@ -268,7 +269,9 @@ window.__ModuleLoader__.load({
       'files.read': 'Read source',
       'files.tooLarge': 'Source is larger than 512 KiB.',
       'files.binary': 'This is a binary file; source preview is unavailable.',
-      'terminal.interrupt': 'Interrupt', 'terminal.title': 'Terminal', 'terminal.resize': 'Terminal height', 'terminal.close': 'Close terminal', 'terminal.failed': 'Terminal could not connect. Retry or reload the workbench.', 'terminal.retry': 'Retry', 'terminal.connecting': 'Connecting…', 'terminal.control': 'Take control', 'terminal.exited': 'Shell exited. Close this terminal to start another.', 'terminal.unavailable': 'Open the session workspace and enable the official terminal service to use the terminal.',
+      'terminal.interrupt': 'Interrupt', 'terminal.title': 'Terminal', 'terminal.resize': 'Terminal height', 'terminal.close': 'Close terminal', 'terminal.failed': 'Terminal could not connect. Retry or reload the workbench.', 'terminal.retry': 'Retry', 'terminal.connecting': 'Connecting…', 'terminal.control': 'Take control', 'terminal.exited': 'Shell exited.', 'terminal.unavailable': 'Open the session workspace and enable the official terminal service to use the terminal.',
+      'terminal.new': 'New terminal', 'terminal.select': 'Switch terminal', 'terminal.session': 'Terminal {number}',
+      'terminal.limit': 'The session reached its terminal limit. Close another terminal and retry.',
       'image.preview': 'Image preview', 'image.fit': 'Fit', 'image.actual': 'Actual size',
       'image.zoomIn': 'Zoom in', 'image.zoomOut': 'Zoom out', 'image.dimensions': '{width} × {height} px',
       'image.failed': 'Could not decode this image. Check its format and file contents.',
@@ -353,6 +356,7 @@ window.__ModuleLoader__.load({
       "edit.open": "文件改动",
       "edit.save": "保存",
       "edit.denied": "当前工作区权限不允许保存，草稿仍保留。",
+      "edit.permission": "草稿已保留，请检查文件及所在文件夹的系统写入权限后重试",
       "edit.saving": "正在保存…",
       "edit.close": "放弃改动",
       "edit.resume": "返回草稿",
@@ -538,7 +542,9 @@ window.__ModuleLoader__.load({
       'files.read': '阅读源码',
       'files.tooLarge': '源码超过 512 KiB，无法在此预览。',
       'files.binary': '这是二进制文件，无法预览源码。',
-      'terminal.interrupt': '中断', 'terminal.title': '终端', 'terminal.resize': '终端高度', 'terminal.close': '关闭终端', 'terminal.failed': '终端连接失败，请重试或重新加载工作台', 'terminal.retry': '重试', 'terminal.connecting': '正在连接…', 'terminal.control': '接管输入', 'terminal.exited': 'Shell 已退出，关闭后可重新启动终端', 'terminal.unavailable': '请打开当前会话的工作区，并启用官方终端服务',
+      'terminal.interrupt': '中断', 'terminal.title': '终端', 'terminal.resize': '终端高度', 'terminal.close': '关闭终端', 'terminal.failed': '终端连接失败，请重试或重新加载工作台', 'terminal.retry': '重试', 'terminal.connecting': '正在连接…', 'terminal.control': '接管输入', 'terminal.exited': 'Shell 已退出', 'terminal.unavailable': '请打开当前会话的工作区，并启用官方终端服务',
+      'terminal.new': '新建终端', 'terminal.select': '切换终端', 'terminal.session': '终端 {number}',
+      'terminal.limit': '当前会话已达到终端数量上限，请关闭另一个终端后重试',
       'image.preview': '图片预览', 'image.fit': '适应窗口', 'image.actual': '原始大小',
       'image.zoomIn': '放大', 'image.zoomOut': '缩小', 'image.dimensions': '{width} × {height} 像素',
       'image.failed': '无法解码图片，请检查文件格式和内容',
@@ -732,6 +738,7 @@ window.__ModuleLoader__.load({
 .jb-terminal-bar button:hover{background:${C.hover};color:${C.text}}
 .jb-terminal-bar button:focus-visible{outline:2px solid ${C.accent};outline-offset:-2px}
 .jb-terminal-bar button:disabled{opacity:.45;cursor:default}
+.jb-terminal-bar select{flex:0 1 auto;min-width:0;max-width:35%}
 .jb-terminal-path{color:${C.textDim};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .jb-terminal-screen{flex:1;min-height:0;min-width:0;padding:8px 12px;background:${C.bg};color:${C.text};overflow:hidden}
 .jb-terminal-screen[hidden]{display:none}
@@ -2456,7 +2463,12 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         } catch (failure) {
           const changed = failure.code === 'SOURCE_SAVE_CONFLICT';
           draft.conflict = changed;
-          setError(changed ? t('edit.conflict') : failure.code === 'SOURCE_SAVE_DENIED' ? t('edit.denied') : t('edit.failed', { message: failure.message }));
+          switch (failure.code) {
+            case 'SOURCE_SAVE_CONFLICT': setError(t('edit.conflict')); break;
+            case 'SOURCE_SAVE_DENIED': setError(t('edit.denied')); break;
+            case 'SOURCE_SAVE_PERMISSION': setError(t('edit.permission')); break;
+            default: setError(t('edit.failed', { message: failure.message }));
+          }
         } finally {
           draft.pending = false;
           setSaving(false);
@@ -2984,7 +2996,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const releaseTerminal = entry => { if (!activeTerminals.delete(entry)) return; terminals.close(entry.sessionId, entry.key, entry.key); };
       ctx.effect(() => () => { for (const entry of [...activeTerminals]) releaseTerminal(entry); }, 'workbench: embedded terminals');
       const createTerminal = sessionId => {
-        const key = 'dsh-workbench-terminal:' + window.crypto.randomUUID();
+        const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+        const key = 'dsh-workbench-terminal:' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
         const entry = { sessionId, key, model: terminals.view(sessionId, key, key) };
         activeTerminals.add(entry); return entry;
       };

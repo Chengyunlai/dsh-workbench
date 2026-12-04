@@ -54,7 +54,7 @@ The top toolbar provides the two actions, using the current source file, selecte
 
 ## Bottom terminal
 
-Click Terminal at the bottom of the workbench to start a shell in the current session workspace. The screen loads on demand and supports interactive input, shell completion, Ctrl+C, ANSI colors, and scrollback through the official Harness terminal controller. The terminal uses the shared tool-window height. Switching tools or collapsing the window keeps its process running. Closing the terminal, closing its owning workbench, or unloading the plugin requests process termination; switching to another session never creates a shell automatically. New terminals are available only for the current session workspace, not an overridden repository. Commands run as the execution-environment user independently of Agent file-access modes; output is not automatically sent to the model. Enable the official terminal controller and use a Harness version supporting lazy client chunks. Retry failed connections; close an exited shell before starting another.
+Click Terminal at the bottom of the workbench to start a shell in the current session workspace. Use New terminal to start more shells and the numbered list to switch between them. Switching terminals or tools and collapsing the window keep each process and its output available. Close terminal ends the selected process. Closing the workbench or unloading the plugin requests termination of all terminals it created. The official Harness terminal service supports interactive input, shell completion, Ctrl+C, ANSI colors, and scrollback. The host limits how many terminals you can open in the current session workspace. Open terminals on demand when you switch sessions. Commands run as the execution-environment user, and the model receives output only when you share it. Retry failed connections from the terminal.
 
 ## Memory cards
 
@@ -137,7 +137,7 @@ The editor uses [CodeMirror](https://codemirror.net/) (MIT). Controls use Lucide
 
 Browse and preview files in ordinary workspaces as well as Git repositories. When no preview is open, the file tree fills the available space. Git changes and history are available in Git repositories.
 
-Edit an existing UTF-8 workspace file directly in source view. For Markdown, switch from reading preview to source. The draft stays with the file when you switch tabs. Use **Save** or `⌘S` / `Ctrl+S` to write the file and refresh the preview and Git changes. The editor supports undo and asks before discarding an unsaved draft. If the disk version changed, the draft stays open and you can view the disk version. Editing supports text files up to 512 KiB with consistent LF or CRLF line endings.
+Edit an existing UTF-8 workspace file directly in source view. Use Show ignored files to find Git-ignored files such as `.env`. For Markdown, switch from reading preview to source. The draft stays with the file when you switch tabs. Use **Save** or `⌘S` / `Ctrl+S` to write the file and refresh the preview and Git changes. Workspace or operating-system permission failures leave your draft open. If the disk version changed, you can view it while keeping your draft. The editor asks before discarding unsaved changes. Editing supports text files up to 512 KiB with consistent LF or CRLF line endings.
 
 ## Python class relationships
 

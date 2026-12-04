@@ -8,6 +8,61 @@ import { fixture } from './support/host.mjs';
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 
+test('saving an ignored .env file uses the registered workspace and rejects stale or denied writes', async t => {
+  const h = await fixture(t);
+  const path = '.env', file = join(h.root, path), outside = join(h.base, 'outside.txt');
+  const original = '\uFEFFVALUE=old\r\n', edited = '\uFEFFVALUE=new\r\n';
+  await fs.appendFile(join(h.root, '.gitignore'), '.env\n');
+  await fs.writeFile(file, original);
+  await fs.writeFile(outside, 'outside');
+  await fs.symlink(outside, join(h.root, 'outside-link'));
+  const version = async target => {
+    const stat = await fs.stat(target, { bigint: true });
+    return `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+  };
+  const stat = h.ctx.fs.stat;
+  h.ctx.fs.stat = async target => {
+    const entry = await stat(target);
+    return entry ? { ...entry, version: await version(target.targetKey) } : entry;
+  };
+  let mode = 'workspace-write', writeError;
+  const get = h.ctx.get;
+  h.ctx.get = name => name === 'sandboxPolicy' ? { resolve: () => ({ mode, workspaceRoot: join(h.base, 'host-default') }) } : get(name);
+  h.ctx.fs.writeText = async (target, text, intent, signal, policy) => {
+    if (policy.mode === 'read-only') throw Object.assign(new Error('sandbox denial'), { code: 'FS_SANDBOX_DENIED' });
+    assert.deepEqual(policy, { mode: 'workspace-write', workspaceRoot: h.root });
+    assert.equal(target.targetKey, file);
+    assert.deepEqual(intent, { kind: 'replaceIfVersion', version: await version(file) });
+    if (writeError) throw Object.assign(new Error('write failed'), { code: writeError });
+    signal.throwIfAborted();
+    await fs.writeFile(file, text);
+    return { version: await version(file) };
+  };
+  assert.ok((await h.call('tree', { includeIgnored: '1' })).files.includes(path));
+  const opened = await h.call('source', { path });
+  assert.equal(opened.text, original);
+  const save = (text, source = opened, params = {}) => h.call('source.save', { path, ...params }, {
+    method: 'POST', body: JSON.stringify({ text, version: source.version, writeVersion: source.writeVersion }),
+  });
+  assert.equal((await save(edited, opened, { cwd: h.base })).status, 403);
+  assert.equal((await save(edited, opened, { path: 'outside-link' })).code, 'SOURCE_OUTSIDE_WORKSPACE');
+  assert.equal(await fs.readFile(outside, 'utf8'), 'outside');
+  mode = 'read-only';
+  assert.equal((await save(edited)).code, 'SOURCE_SAVE_DENIED');
+  mode = 'workspace-write';
+  writeError = 'FS_PERMISSION_DENIED';
+  assert.equal((await save(edited)).code, 'SOURCE_SAVE_PERMISSION');
+  writeError = 'FS_NOT_REGULAR_FILE';
+  assert.equal((await save(edited)).code, 'SOURCE_SAVE_CONFLICT');
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+  writeError = undefined;
+  const saved = await save(edited);
+  assert.equal(saved.status, 200);
+  assert.equal(await fs.readFile(file, 'utf8'), edited);
+  assert.equal((await save(original)).code, 'SOURCE_SAVE_CONFLICT');
+  assert.equal((await save(original, saved)).status, 200);
+});
+
 test('tree includes tracked and new files plus ignored .dsh files within the current workspace', async t => {
   const h = await fixture(t);
   await fs.appendFile(join(h.root, '.gitignore'), '\n.dsh/\n');
