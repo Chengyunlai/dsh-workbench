@@ -14,6 +14,19 @@ const failure = (message, code, status = 400) => Object.assign(new Error(message
 const editablePath = (path, file) => !imageMime(path) && !path.toLowerCase().split('/').includes('.git') && !file.targetKey.toLowerCase().split(/[\\/]/).includes('.git');
 const versionOf = text => createHash('sha256').update(text).digest('hex');
 
+function saveFailure(error) {
+  switch (error.code) {
+    case 'FS_SANDBOX_DENIED': return failure('workspace policy denied the write', 'SOURCE_SAVE_DENIED', 403);
+    case 'FS_PERMISSION_DENIED': return failure('filesystem permissions denied the save', 'SOURCE_SAVE_PERMISSION', 403);
+    case 'FS_NOT_FOUND':
+    case 'FS_NOT_REGULAR_FILE':
+    case 'FS_TOO_LARGE':
+    case 'FS_STALE_VERSION':
+      return failure('file changed on disk', 'SOURCE_SAVE_CONFLICT', 409);
+    default: return error;
+  }
+}
+
 function pythonReceiverType(locations, sourceUri, lines, line, character) {
   // Pyright may report the parameter declaration for its synthesized Self type.
   const receiver = /\bself\b/g;
@@ -205,20 +218,18 @@ export function navigationHandlers({ runGit, requireWorkspacePath, requireRelati
       try { source = await readWorkspaceSource(ctx, cwd, path, signal); }
       catch (error) {
         if (error.status === 404 || error.status === 413 || error.status === 415) throw failure('file changed on disk', 'SOURCE_SAVE_CONFLICT', 409);
-        throw error;
+        throw saveFailure(error);
       }
       if (!editablePath(path, source.file)) throw failure('file cannot be edited', 'SOURCE_NOT_EDITABLE', 403);
       if (source.writeVersion !== payload.writeVersion || source.version !== payload.version) throw failure('file changed on disk', 'SOURCE_SAVE_CONFLICT', 409);
       try {
         const policy = ctx.get?.('sandboxPolicy')?.resolve();
-        // This user action targets the registered workspace selected in the panel.
-        const scopedPolicy = policy && { ...policy, workspaceRoot: ctx.fs.processPath(source.root) };
+        // The explicit save is scoped to the registered workspace selected in the panel.
+        const scopedPolicy = policy?.mode === 'workspace-write' ? { ...policy, workspaceRoot: ctx.fs.processPath(source.root) } : policy;
         const saved = await ctx.fs.writeText(source.file, payload.text, { kind: 'replaceIfVersion', version: source.writeVersion }, signal, scopedPolicy);
         return json({ version: versionOf(payload.text), writeVersion: saved.version });
       } catch (error) {
-        if (error.code === 'FS_SANDBOX_DENIED') throw failure('workspace policy denied the write', 'SOURCE_SAVE_DENIED', 403);
-        if (error.code === 'FS_STALE_VERSION') throw failure('file changed on disk', 'SOURCE_SAVE_CONFLICT', 409);
-        throw error;
+        throw saveFailure(error);
       }
     },
     definition: async (ctx, request, signal) => {

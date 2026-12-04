@@ -14,6 +14,7 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   let dictionary = {};
   const t = (key, vars = {}) => Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), dictionary[key] ?? key);
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'https://harness.test/' });
+  if (terminal) Object.defineProperty(dom.window.crypto, "randomUUID", { value: undefined });
   if (platform !== undefined) Object.defineProperty(dom.window.navigator, 'platform', { value: platform });
   if (dock !== undefined) dom.window.localStorage.setItem('dsh.git-control.debugDock', dock);
   if (paneSizes !== undefined) dom.window.localStorage.setItem('dsh.git-control.paneSizes', typeof paneSizes === 'string' ? paneSizes : JSON.stringify(paneSizes));
@@ -33,10 +34,18 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   };
   let plugin, Panel;
   const terminalCounts = { loads: 0, creates: 0, mounts: 0, closes: 0 };
+  const terminalKeys = new Set();
   const terminalService = terminal ? {
-    view: () => { terminalCounts.creates++; return { state: { getSnapshot: () => ({ phase: 'connected', writable: true }), subscribe: () => () => {} },
+    view: (sessionId, key, contentId) => {
+      assert.equal(sessionId, 'own'); assert.equal(key, contentId); assert.ok(!terminalKeys.has(key));
+      terminalKeys.add(key); terminalCounts.creates++;
+      const state = { phase: 'connected', writable: true };
+      return { state: { getSnapshot: () => state, subscribe: () => () => {} },
       mount: () => { terminalCounts.mounts++; return () => { terminalCounts.mounts--; }; }, write() {}, connect() {}, refresh() {} }; },
-    close: () => { terminalCounts.closes++; },
+    close: (sessionId, key, contentId) => {
+      assert.equal(sessionId, 'own'); assert.equal(key, contentId); assert.ok(terminalKeys.delete(key));
+      terminalCounts.closes++;
+    },
   } : undefined;
   const requireClient = name => name === 'react-dom' ? { createPortal } : React;
   requireClient.async = async () => { terminalCounts.loads++; return { mountTerminal: parent => { parent.textContent = 'retained terminal output'; return { update() {}, visible() {}, dispose() {} }; } }; };
@@ -183,6 +192,19 @@ test('a newer document cancels a pending summary, and summary failures offer ret
   assert.equal(ui.originals[0].options.kind, 'changes-review');
 });
 
+test('the workbench toolbar wraps whole controls and keeps action labels on one line', async context => {
+  const ui = await panel(context, server());
+  const toolbar = ui.container.querySelector('.jb-toolbar');
+  const style = ui.dom.window.getComputedStyle;
+  assert.equal(style(toolbar).flexWrap, 'wrap');
+  const buttons = Array.from(toolbar.querySelectorAll('.jb-review-btn'));
+  assert.ok(buttons.length >= 2);
+  for (const button of buttons) {
+    assert.equal(style(button).whiteSpace, 'nowrap');
+    assert.equal(style(button).flexShrink, '0');
+  }
+});
+
 test('bottom icons switch one shared window, preserve terminal output and select debugging on a new breakpoint stop', async context => {
   let revision = 1;
   const session = () => ({ id: 'tool-window', name: 'Sample', state: 'paused', revision, pauseId: revision,
@@ -215,6 +237,40 @@ test('bottom icons switch one shared window, preserve terminal output and select
   const output = { tools: [...ui.container.querySelectorAll('.jb-tools-bar button')].map(button => ({ icon: Boolean(button.querySelector('svg')), label: button.getAttribute('aria-label') })),
     expanded: !ui.container.querySelector('.jb-tools-window').hidden, terminalCreates: ui.terminalCounts.creates };
   assert.deepEqual(output, JSON.parse(readFileSync(new URL('./fixtures/bottom-tools.expected.json', import.meta.url), 'utf8')));
+  await ui.click('terminal.title');
+  await ui.click('terminal.new');
+  assert.equal(ui.terminalCounts.creates, 2);
+  assert.equal(ui.terminalCounts.mounts, 2);
+  await ui.click('terminal.close');
+  assert.equal(ui.terminalCounts.closes, 1);
+  assert.equal(ui.container.querySelector('.jb-terminal-screen'), screen);
+});
+
+test('a permission failure keeps the .env draft available for a versioned retry', async context => {
+  let disk = { text: 'VALUE=old\r\n', version: 'source-v1', writeVersion: 'fs-v1' };
+  let denied = true;
+  const ui = await panel(context, server((url, options) => {
+    const path = url.searchParams.get('path');
+    if (url.pathname === '/api/git.tree') return Response.json({ files: ['.env'] });
+    if (url.pathname === '/api/git.source' && path === '.env') return Response.json({ path, ...disk });
+    if (url.pathname !== '/api/git.source.save') return;
+    assert.equal(path, '.env');
+    assert.deepEqual(JSON.parse(options.body), { text: 'VALUE=new\r\n', version: disk.version, writeVersion: disk.writeVersion });
+    if (denied) return Response.json({ code: 'SOURCE_SAVE_PERMISSION' }, { status: 403 });
+    disk = { text: 'VALUE=new\r\n', version: 'source-v2', writeVersion: 'fs-v2' };
+    return Response.json({ version: disk.version, writeVersion: disk.writeVersion });
+  }));
+  await ui.click('.env');
+  const editor = ui.editor();
+  await act(async () => editor.dispatch({ changes: { from: 6, to: 9, insert: 'new' } }));
+  await ui.click('edit.save');
+  assert.equal(ui.container.querySelector('.jb-inline-editor [role=alert]').textContent, ui.t('edit.permission'));
+  assert.equal(ui.editor().state.doc.toString(), 'VALUE=new\n');
+  assert.equal(disk.text, 'VALUE=old\r\n');
+  denied = false;
+  await ui.click('edit.save');
+  assert.equal(ui.container.querySelector('.jb-inline-editor'), null);
+  assert.equal(disk.text, 'VALUE=new\r\n');
 });
 
 test('file tree, source/diff, exact symbol position, definition and history work together', async context => {

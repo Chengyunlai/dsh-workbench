@@ -16,7 +16,7 @@ async function fixture(t, loader) {
   const Dock = createTerminalDock(React, async () => { loads++; return loader ? loader(runtime) : runtime; });
   const container = dom.window.document.getElementById('root'), root = createRoot(container);
   const model = { state: { getSnapshot: () => state, subscribe: callback => { subscribers.add(callback); return () => subscribers.delete(callback); } }, mount: () => { mounted++; return () => mounted--; }, write: text => { assert.equal(text, '\x03'); interrupted++; }, connect: () => connected++, refresh: async () => connected++ };
-  const props = { active: false, onClose: () => {}, sessionId: 'own', cwd: '/sample/shop', available: true, create: sessionId => { assert.equal(sessionId, 'own'); creates++; return { model }; }, release: () => closes++, t: key => key };
+  const props = { active: false, onClose: () => {}, sessionId: 'own', cwd: '/sample/shop', available: true, create: sessionId => { assert.equal(sessionId, 'own'); creates++; return { model }; }, release: () => closes++, t: (key, vars) => vars ? key + vars.number : key };
   const render = async overrides => act(async () => root.render(React.createElement(Dock, { ...props, ...overrides })));
   let unmounted = false;
   const unmount = async () => { if (unmounted) return; unmounted = true; await act(async () => root.unmount()); };
@@ -74,4 +74,34 @@ test('terminal input controls follow connection writability without switching to
   assert.equal(interrupt().disabled, false);
   await ui.click('terminal.interrupt');
   assert.equal(ui.counts().interrupted, 1);
+});
+
+test('each new terminal keeps its own screen until closed or the dock is disposed', async t => {
+  const ui = await fixture(t);
+  const screens = () => [...ui.container.querySelectorAll('.jb-terminal-screen')];
+  const selector = () => ui.container.querySelector('select');
+  await ui.render({ active: true });
+  const [first] = screens();
+  await ui.click('terminal.new');
+  const [, second] = screens();
+  assert.deepEqual(screens().map(screen => screen.hidden), [true, false]);
+  assert.equal(selector().value, '2');
+  assert.equal(ui.counts().loads, 1);
+  await act(async () => {
+    selector().value = '1';
+    selector().dispatchEvent(new ui.dom.window.Event('change', { bubbles: true }));
+  });
+  assert.deepEqual(screens(), [first, second]);
+  assert.deepEqual(screens().map(screen => screen.hidden), [false, true]);
+  await ui.render({ active: false });
+  assert.ok(screens().every(screen => screen.hidden));
+  await ui.render({ active: true });
+  await ui.click('terminal.close');
+  assert.deepEqual(screens(), [second]);
+  assert.equal(second.hidden, false);
+  assert.equal(ui.counts().mounted, 1);
+  assert.equal(ui.counts().closes, 1);
+  await ui.unmount();
+  assert.equal(ui.counts().closes, 2);
+  assert.equal(ui.counts().mounted, 0);
 });
