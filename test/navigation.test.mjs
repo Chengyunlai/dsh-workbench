@@ -43,6 +43,95 @@ test('interface method navigation leads to its contextual factory implementation
   assert.equal(usage.implementation, undefined);
 });
 
+test('TypeScript call sequences follow resolved workspace implementations in call order', async t => {
+  const h = await fixture(t);
+  const entry = 'src/entry.ts', helper = 'src/helper.ts';
+  await fs.writeFile(join(h.root, helper), "export function wrap(value: string) { return value; }\nexport function leaf() { return 'leaf'; }\n");
+  const lines = [
+    "import { wrap, leaf } from './helper.js';",
+    'declare function dynamic(): boolean;',
+    'function visit() { visit(); }',
+    'export class Activity {',
+    '  async run() {',
+    '    if (dynamic()) await wrap(leaf());',
+    '    visit();',
+    '    console.log("done");',
+    '  }',
+    '}',
+    'new Activity().run();',
+  ];
+  await fs.writeFile(join(h.root, entry), lines.join('\n'));
+  const { version } = await h.call('source', { path: entry });
+  const input = { path: entry, version, line: '10', character: String(lines[10].indexOf('run')) };
+  const result = await h.call('callSequence', input);
+  assert.equal(result.status, 200, JSON.stringify(result));
+  const { sequence } = result;
+  assert.equal(sequence.entry.name, 'run');
+  assert.equal(sequence.entry.owner, 'Activity');
+  assert.equal(sequence.entry.line, 4);
+  assert.deepEqual(sequence.invocation, {
+    kind: 'async', site: { path: entry, version, line: 10, character: 0 },
+  });
+  assert.equal(sequence.limited, false);
+  assert.deepEqual(sequence.steps.map(step => [step.label, step.depth, step.status, step.awaited, step.guarded]), [
+    ['dynamic', 1, 'declaration', false, false],
+    ['leaf', 1, 'resolved', false, true],
+    ['wrap', 1, 'resolved', true, true],
+    ['visit', 1, 'resolved', false, false],
+    ['visit', 2, 'recursive', false, false],
+    ['console.log', 1, 'external', false, false],
+  ]);
+  assert.equal(sequence.steps[1].to.path, helper);
+  assert.equal(sequence.steps[1].site.line, 5);
+  assert.equal((await h.call('callSequence', { ...input, version: 'stale' })).code, 'SOURCE_CHANGED');
+});
+
+test('JavaScript call sequences expand inferred functions across modules and stop at dynamic calls', async t => {
+  const h = await fixture(t);
+  const path = 'src/root.js';
+  await fs.writeFile(join(h.root, 'src', 'worker.js'), 'function tail() {}\nexport const work = () => tail();\n');
+  await fs.writeFile(join(h.root, path), "import { work } from './worker.js';\nexport function start(callback) { work(); callback(); }\n");
+  const { version } = await h.call('source', { path });
+  const result = await h.call('callSequence', { path, version, line: '1', character: '17' });
+  assert.equal(result.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.sequence.invocation, { kind: 'sync' });
+  assert.deepEqual(result.sequence.steps.map(step => [step.label, step.depth, step.status]), [
+    ['work', 1, 'resolved'], ['tail', 2, 'resolved'], ['callback', 1, 'unresolved'],
+  ]);
+});
+
+test('call sequences expand every matching frozen registry key and the installed JavaScript implementation', async t => {
+  const h = await fixture(t);
+  const entry = 'src/registry.ts';
+  const lines = [
+    "import { work } from 'sequence-library';",
+    'function open() { work(); }',
+    'function close() { Object.freeze({}); }',
+    'const routes = Object.freeze({ open, close });',
+    "export function run(key: 'open' | 'close') { routes[key](); }",
+    'export function fixed() { routes.open(); }',
+  ];
+  await fs.writeFile(join(h.root, entry), lines.join('\n'));
+  const library = join(h.root, 'node_modules', 'sequence-library');
+  await fs.mkdir(library, { recursive: true });
+  await fs.writeFile(join(library, 'package.json'), JSON.stringify({ name: 'sequence-library', main: './index.js', types: './index.d.ts' }));
+  await fs.writeFile(join(library, 'index.d.ts'), 'export function work(): void;\n');
+  await fs.writeFile(join(library, 'index.js'), "function end() {}\nfunction factory() { return () => end(); }\nconst tail = factory();\nexports.work = function work() { tail(); };\n");
+  const { version } = await h.call('source', { path: entry });
+  const call = await h.call('callSequence', { path: entry, version, line: '4', character: '16' });
+  assert.equal(call.status, 200, JSON.stringify(call));
+  assert.deepEqual(call.sequence.steps.filter(step => step.branch).map(step => [step.branch, step.to.name]), [['open', 'open'], ['close', 'close']]);
+  const chain = call.sequence.steps.map(step => [step.label, step.depth, step.status]);
+  assert.deepEqual(chain, [
+    ['routes[key]', 1, 'resolved'], ['work', 2, 'resolved'], ['tail', 3, 'resolved'], ['end', 4, 'resolved'],
+    ['routes[key]', 1, 'resolved'], ['Object.freeze', 2, 'external'],
+  ]);
+  const installed = call.sequence.steps[1].to;
+  assert.match(installed.path, /^dsh-library:\/\//);
+  assert.equal((await h.call('source', { path: installed.path })).version, installed.version);
+  assert.equal(call.sequence.steps.at(-1).participant, 'Object');
+});
+
 test('hover prefers the host language service and rejects a response for a changed source', async t => {
   let entered, finish;
   const started = new Promise(resolve => { entered = resolve; });

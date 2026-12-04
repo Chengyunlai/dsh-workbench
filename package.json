@@ -1,6 +1,6 @@
 {
   "name": "@yunlai/dsh-workbench",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "build": "node build-client.mjs",
@@ -37,6 +37,7 @@
     "language-servers.js",
     "scripts/configure-languages.mjs",
     "typescript-worker.js",
+    "typescript-call-sequence.js",
     "typescript-class-graph.js",
     "cordis.patch.yml",
     "locale/*.json",

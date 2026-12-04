@@ -2032,6 +2032,68 @@ test('inline values inspect the selected caller frame and their types navigate f
  assert.equal(ui.container.querySelector('.jb-editor-title .jb-diffpath').textContent,'src/lib.ts');
 });
 
+test('the call sequence displays lifelines and opens the selected call site', async context => {
+  const caller = { path: 'src/main.ts', version: 'source-v1', line: 0, character: 0, name: 'start' };
+  const callee = { path: 'src/lib.ts', version: 'source-v1', line: 0, character: 16, name: 'render' };
+  const site = { ...caller, character: 20 };
+  const requests = [];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.callSequence') {
+      return Response.json({ sequence: { entry: caller, limited: false, steps: [
+        { from: caller, to: callee, site, label: 'render', guarded: true, awaited: true, status: 'resolved', depth: 1 },
+        { from: callee, to: null, site: callee, label: 'logger', participant: 'Console', status: 'external', depth: 2 },
+      ] } });
+    }
+  }, requests));
+  await ui.click('src');
+  await ui.click('main.ts');
+  await ui.menu(ui.container.querySelector('.cm-content'), 'sequence.title');
+  const diagram = ui.container.querySelector('.jb-sequence-window');
+  assert.deepEqual([...diagram.querySelectorAll('.jb-sequence-participant > span')].map(node => node.textContent), ['start', 'render', 'Console']);
+  assert.equal(diagram.dataset.dock, 'bottom');
+  const [first, second] = diagram.querySelectorAll('.jb-sequence-step button');
+  assert.equal(first.textContent, 'render');
+  assert.equal(second.textContent, 'logger');
+  assert.deepEqual([...diagram.querySelectorAll('.jb-sequence-route button')].map(node => node.querySelector('span').textContent), ['start → render', 'render → Console']);
+  assert.ok(diagram.querySelector('.jb-sequence-route small').textContent.includes('await'));
+  assert.deepEqual([...diagram.querySelectorAll('.jb-sequence-step')].map(node => node.dataset.message), ['call', 'call', 'return']);
+  assert.equal(diagram.querySelector('.jb-sequence-step[data-message=return]').dataset.direction, 'left');
+  assert.equal(diagram.querySelectorAll('.jb-sequence-activation').length, 2);
+  await act(async () => second.click());
+  assert.equal(ui.editor().state.doc.toString(), source['src/lib.ts']);
+  assert.equal(ui.editor().state.selection.main.head, 16);
+  assert.equal(requests.filter(request => request.name === '/api/git.callSequence').length, 1);
+  await ui.click('sequence.close');
+  assert.equal(ui.container.querySelector('.jb-sequence-window'), null);
+});
+
+test('the call sequence ends at the caller when an async entry has no nested calls', async context => {
+  const entry = { path: 'src/main.ts', version: 'source-v1', line: 0, character: 0, name: 'start' };
+  let limited = false;
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.callSequence') {
+      return Response.json({ sequence: { entry, invocation: { kind: 'async' }, limited, steps: [] } });
+    }
+  }));
+  await ui.click('src');
+  await ui.click('main.ts');
+  const open = () => ui.menu(ui.container.querySelector('.cm-content'), 'sequence.title');
+  await open();
+  const diagram = () => ui.container.querySelector('.jb-sequence-window');
+  assert.deepEqual([...diagram().querySelectorAll('.jb-sequence-participant > span')].map(node => node.textContent),
+    [ui.t('sequence.caller'), 'start']);
+  const messages = [...diagram().querySelectorAll('.jb-sequence-step')];
+  assert.deepEqual(messages.map(node => node.dataset.message), ['call', 'return']);
+  assert.equal(messages.at(-1).dataset.direction, 'left');
+  assert.equal(messages.at(-1).dataset.entry, 'true');
+  assert.equal(messages.at(-1).textContent, ui.t('sequence.promiseComplete'));
+  assert.match(diagram().querySelector('.jb-sequence-route[data-message=return]').textContent, /start → /);
+  await ui.click('sequence.close');
+  limited = true;
+  await open();
+  assert.equal(diagram().querySelector('.jb-sequence-step[data-message=return]'), null);
+});
+
 test('the TypeScript relationship panel opens an interface and jumps to its factory implementation', async context => {
   const adapter = 'adapter.ts', implementation = 'provider.ts', transport = 'transport.ts', driver = 'driver.ts', other = 'other.ts', fixture = 'tests/adapter.spec.ts';
   const docs = {
