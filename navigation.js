@@ -78,7 +78,7 @@ async function readSourceFile(ctx, root, file, signal) {
  * Terminate and await the per-query compiler thread on success, error, cancellation, and disposal.
  * @param data - Canonical local paths, current source text and zero-based UTF-16 position.
  * @param signal - Aborts the query and terminates its thread.
- * @returns The compiler's definition or hover result.
+ * @returns The compiler result for navigation, hover, or call sequence.
  */
 async function queryTypeScript(data, signal) {
   signal?.throwIfAborted();
@@ -195,7 +195,7 @@ async function listPlainWorkspace(ctx, cwd, signal) {
 /**
  * Create authenticated route handlers using the plugin's workspace and Git validation.
  * @param dependencies - Shared Git runner, registered-workspace/path validators, and JSON response writer.
- * @returns Tree, source/image, save, hover and definition handlers, plus disposal of workspace-scoped library references.
+ * @returns Tree, source/image, save, hover, definition and call sequence handlers, plus disposal of workspace-scoped library references.
  */
 export function navigationHandlers({ runGit, requireWorkspacePath, requireRelativePath, json, languageServers, imagePreviewMaxBytes, navigationMaxLibrarySources }) {
   const libraries = new Map(); let disposed = false;
@@ -330,6 +330,43 @@ export function navigationHandlers({ runGit, requireWorkspacePath, requireRelati
       }
       await requireFreshSource(ctx, cwd, path, source, signal);
       return json({ hover });
+    },
+    callSequence: async (ctx, request, signal) => {
+      const { query, cwd } = await readQuery(ctx, request, signal);
+      const path = query.get('path');
+      const source = await readSource(ctx, cwd, path, signal);
+      if (source.external || !TYPESCRIPT_EXT.test(path)) throw failure('select a workspace TypeScript or JavaScript source', 'CALL_SEQUENCE_LANGUAGE');
+      const { line, character } = sourcePosition(query, source);
+      await requireLocalSource(ctx, cwd, source);
+      const { sequence } = await queryTypeScript({
+        root: ctx.fs.processPath(source.root), file: ctx.fs.processPath(source.file), text: source.text,
+        line, character, callSequence: true,
+      }, signal);
+      if (sequence) {
+        const rootUrl = new URL(ctx.fs.fileUrl(source.root));
+        const locations = [sequence.entry, sequence.invocation?.caller, sequence.invocation?.site,
+          ...sequence.steps.flatMap(step => [step.from, step.to, step.site])];
+        const libraryRefs = new Map();
+        for (const location of locations) {
+          if (!location?.libraryUri) continue;
+          const uri = location.libraryUri;
+          if (!libraryRefs.has(uri)) {
+            let reference = null;
+            if (libraryRefs.size < navigationMaxLibrarySources) {
+              try { reference = await libraryTarget(ctx, cwd, rootUrl, new URL(uri), signal); }
+              catch (error) {
+                if (!['FS_SANDBOX_DENIED', 'FS_PERMISSION_DENIED', 'FS_NOT_FOUND', 'ENOENT', 'EACCES'].includes(error.code)) throw error;
+              }
+            }
+            libraryRefs.set(uri, reference ?? { path: 'sequence-library:' + libraryRefs.size, navigable: false });
+          }
+          delete location.libraryUri;
+          location.displayPath = location.path;
+          Object.assign(location, libraryRefs.get(uri));
+        }
+      }
+      await requireFreshSource(ctx, cwd, path, source, signal);
+      return json({ sequence });
     },
     definition: async (ctx, request, signal) => {
       const { query, cwd } = await readQuery(ctx, request, signal);

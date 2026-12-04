@@ -3,9 +3,10 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { buildTypeScriptCallSequence } from './typescript-call-sequence.js';
 import { buildTypeScriptClassGraph } from './typescript-class-graph.js';
 
-const { root, file, text, line, character, definitionKind, hover, classGraph } = workerData;
+const { root, file, text, line, character, definitionKind, hover, classGraph, callSequence } = workerData;
 const MAX_HOVER_TEXT = 16_384;
 
 function hoverContent(program, service, position) {
@@ -38,7 +39,7 @@ function hoverContent(program, service, position) {
   };
 }
 
-let service;
+let service, runtimeService;
 try {
   const configPath = ts.findConfigFile(dirname(file), ts.sys.fileExists, 'tsconfig.json')
     ?? ts.findConfigFile(dirname(file), ts.sys.fileExists, 'jsconfig.json');
@@ -61,21 +62,29 @@ try {
     files = classGraph.inputs.filter(input => !hasConfiguredFiles || configured.has(input.file)).map(input => input.file);
   }
   const read = name => snapshots.get(resolve(name)) ?? (resolve(name) === file ? text : ts.sys.readFile(name));
-  service = ts.createLanguageService({
+  const createService = (compilerOptions, entryFiles = files) => ts.createLanguageService({
     ...ts.sys,
     useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
-    getCompilationSettings: () => options,
+    getCompilationSettings: () => compilerOptions,
     getCurrentDirectory: () => root,
-    getScriptFileNames: () => files,
+    getScriptFileNames: () => entryFiles,
     getScriptVersion: () => '0',
     getScriptSnapshot: name => { const value = read(name); return value === undefined ? undefined : ts.ScriptSnapshot.fromString(value); },
     getDefaultLibFileName: opts => ts.getDefaultLibFilePath(opts),
   });
+  service = createService(options);
   const program = service.getProgram();
   const source = program?.getSourceFile(file);
   if (!source) throw new Error('source is not in the language-service program');
   if (classGraph) {
     parentPort.postMessage(buildTypeScriptClassGraph(program, classGraph.inputs, classGraph.maxNodes));
+  } else if (callSequence) {
+    const position = source.getPositionOfLineAndCharacter(line, character);
+    const loadRuntime = () => {
+      runtimeService = createService({ ...options, noDtsResolution: true, maxNodeModuleJsDepth: Number.MAX_SAFE_INTEGER, noLib: true, types: [] }, [file]);
+      return { service: runtimeService, program: runtimeService.getProgram() };
+    };
+    parentPort.postMessage({ sequence: buildTypeScriptCallSequence({ program, service }, source, position, root, loadRuntime) });
   } else if (hover) {
     const position = source.getPositionOfLineAndCharacter(line, character);
     parentPort.postMessage({ hover: hoverContent(program, service, position) });
@@ -102,5 +111,6 @@ try {
 } catch (error) {
   parentPort.postMessage({ error: error.message });
 } finally {
+  runtimeService?.dispose();
   service?.dispose();
 }

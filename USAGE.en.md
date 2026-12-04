@@ -170,6 +170,12 @@ The bundled Python grammar parser reads existing `.py`/`.pyi` syntax trees throu
 
 The index covers Git-visible tracked and untracked files, excluding ignored paths. Plugin scan settings are `classGraphMaxFiles` (default 500, range 1–10000), `classGraphMaxClasses` (800, 1–2000), `classGraphMaxBytes` (4194304, 1024–33554432), and `classGraphExcludedDirectories` (defaults: `.venv`, `venv`, `__pycache__`, `node_modules`). Individual source files retain the 512 KiB reader limit; the canvas shows at most 100 connected classes. Scan and display limits, skipped files and unresolved bases appear explicitly; the diagram represents source declarations rather than a runtime object graph.
 
+## TypeScript and JavaScript call sequence
+
+Right-click inside a function or method, or on a call expression's name, and select Call sequence. Each participating function has its own lifeline. The pinned column shows caller and callee while you scroll horizontally. Solid arrows show calls, dashed arrows show returns, and activation bars mark call spans. A complete sequence ends at the caller, with async entries marked Promise settled. Select a call to open its source. The pane docks below the editor by default and can move to the right.
+
+The diagram analyzes source statically. It expands available workspace and installed dependency source and shows each known branch in a frozen dispatch table. Native APIs, dynamic bindings, and recursion are named with the reason expansion stops. The diagram shows at most 600 calls. Conditions, loop counts, and asynchronous execution order depend on runtime state.
+
 ## TypeScript class and interface relationships
 
 In a `.ts`, `.tsx`, `.mts`, or `.cts` file, place the caret on an interface or class and open Class relationships from the context menu. The diagram and hierarchy show `extends`, `implements`, and objects and factories that the compiler checks against an interface. Supported forms include explicit interface return types, interface annotations, and objects using `satisfies`. Factory construction can use `Object.freeze`, a function-local `const`, or a conditional that constructs an object in both branches. Click an implementation node or press Enter/F4 to open its source.

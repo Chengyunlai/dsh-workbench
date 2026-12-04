@@ -1,3 +1,4 @@
+import { createCallSequenceUI } from './call-sequence-client.js';
 import { createClassGraphUI } from './class-graph-client.js';
 import { createTerminalDock } from './terminal-client.js';
 import { createDebugUI } from './debug-client.js';
@@ -109,6 +110,26 @@ window.__ModuleLoader__.load({
       "classes.betaHintTypeScript": "TypeScript relationship analysis is in Beta.",
       "classes.hintTypeScript": "Click an implementation to open source. Press Enter or F4 on a selected node.",
       "classes.includeTestsAndExamples": "Include tests and examples",
+      "sequence.title": "Call sequence",
+      "sequence.close": "Close call sequence",
+      "sequence.return": "Return",
+      "sequence.caller": "Caller",
+      "sequence.promiseComplete": "Promise settled",
+      "sequence.iterate": "Iterate",
+      "sequence.iteratorComplete": "Iteration complete",
+      "sequence.diagram": "Source call diagram",
+      "sequence.hint": "Static sequence. Solid calls and dashed returns. Scroll to inspect all participants.",
+      "sequence.path": "Caller → callee",
+      "sequence.branch": "Branch {name}",
+      "sequence.noEntry": "Place the cursor inside a function or on a call with a workspace implementation.",
+      "sequence.noCalls": "No calls in this implementation.",
+      "sequence.limited": "The call sequence reached the display limit.",
+      "sequence.unresolved": "Unresolved",
+      "sequence.external": "External",
+      "sequence.declaration": "Declaration only",
+      "sequence.recursive": "Recursive",
+      "sequence.guarded": "Conditional",
+      "sequence.failed": "Could not show the call sequence: {message}",
       "classes.interface": "Interface", "classes.implements": "Implements", "classes.factoryImplementation": "Factory implementation", "classes.objectImplementation": "Object implementation",
       "classes.dependency": "Dependency",
       "classes.reload": "Reload Workbench to enable TypeScript relationships",
@@ -443,6 +464,26 @@ window.__ModuleLoader__.load({
       "classes.betaHintTypeScript": "TypeScript 关系分析目前为 Beta。",
       "classes.hintTypeScript": "点击实现可跳到源码，选中节点后也可按 Enter 或 F4。",
       "classes.includeTestsAndExamples": "包含测试和示例",
+      "sequence.title": "调用时序图",
+      "sequence.close": "关闭调用时序图",
+      "sequence.return": "返回",
+      "sequence.caller": "调用方",
+      "sequence.promiseComplete": "Promise 完成",
+      "sequence.iterate": "迭代执行",
+      "sequence.iteratorComplete": "迭代结束",
+      "sequence.diagram": "源码调用时序图",
+      "sequence.hint": "实线为调用，虚线为返回。横向滚动查看全部参与者。",
+      "sequence.path": "调用者 → 目标",
+      "sequence.branch": "分支 {name}",
+      "sequence.noEntry": "将光标放在函数内，或指向工作区内有实现的调用。",
+      "sequence.noCalls": "此实现没有函数调用。",
+      "sequence.limited": "调用链达到显示上限。",
+      "sequence.unresolved": "未解析",
+      "sequence.external": "外部调用",
+      "sequence.declaration": "仅有声明",
+      "sequence.recursive": "递归",
+      "sequence.guarded": "条件调用",
+      "sequence.failed": "无法显示调用时序图：{message}",
       "classes.interface": "接口", "classes.implements": "实现", "classes.factoryImplementation": "工厂实现", "classes.objectImplementation": "对象实现",
       "classes.dependency": "依赖",
       "classes.reload": "请重新加载开发工作台以查看 TypeScript 类关系",
@@ -994,6 +1035,38 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-symbol-hover .jb-syntax-' 
 .jb-class-info{flex:0 1 auto;min-height:0;max-height:30%;overflow:auto;border-bottom:1px solid ${C.border}}
 @container class-pane (max-height:240px){.jb-class-info{display:none}}
 .jb-class-results{display:flex;flex:none;flex-direction:column;max-height:20%;overflow:auto}.jb-class-results button{text-align:left}
+.jb-sequence-entry{display:flex;min-width:0;padding:3px 8px 8px}
+.jb-sequence-entry button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}
+.jb-sequence-scroll{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 8px 12px}
+.jb-sequence-grid{--jb-sequence-route-width:224px;display:grid;width:max-content;min-width:100%;position:relative;isolation:isolate;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.jb-sequence-key,.jb-sequence-route{grid-column:1;position:sticky;left:0;background:${C.panel};border-right:1px solid ${C.border};min-width:0;color:${C.text}}
+.jb-sequence-key{grid-row:1;top:0;z-index:6;display:flex;align-items:center;padding:7px 10px;font-size:12px;border-bottom:1px solid ${C.border}}
+.jb-sequence-route{z-index:4;display:grid;align-content:center;padding:4px 7px;border-bottom:1px solid ${C.border}}
+.jb-sequence-window .jb-sequence-route button{display:grid;justify-items:start;gap:2px;padding:4px;border:0;background:none;text-align:left;color:${C.code};font:inherit;font-size:12px;min-width:0}
+.jb-sequence-route :is(button>span,small){overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.jb-sequence-route :is(small,[data-message=return]>span){color:${C.textDim};font-size:10px}
+.jb-sequence-route[data-message=return]{color:${C.textDim};font-size:11px}
+.jb-sequence-lane{grid-row:1 / -1;position:relative;display:flex;justify-content:center;pointer-events:none}
+.jb-sequence-lane:before{content:"";position:absolute;top:50px;bottom:0;left:0;border-left:1px dashed ${C.textDim};opacity:.66}
+.jb-sequence-participant{flex:none;align-self:start;position:sticky;top:0;z-index:5;display:grid;align-content:center;text-align:center;background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:3px;padding:5px 7px;width:202px;min-height:54px;font-size:12px;box-sizing:border-box}
+.jb-sequence-participant>span{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.jb-sequence-participant>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:${C.textDim}}
+.jb-sequence-activation{width:10px;justify-self:center;margin-top:43px;margin-bottom:9px;z-index:1;background:${C.panel};border:1px solid ${C.accent};box-sizing:border-box;pointer-events:none}
+.jb-sequence-step{display:flex;min-width:0;position:relative;z-index:2;justify-content:center;align-items:center;padding:0 8px 16px;pointer-events:none}
+.jb-sequence-step:before{content:"";position:absolute;bottom:13px;inset-inline:0;border-bottom:2px solid ${C.accent}}
+.jb-sequence-step:after{content:"";position:absolute;bottom:9px;right:0;border-block:5px solid transparent;border-inline-start:9px solid ${C.accent}}
+.jb-sequence-step[data-direction=left]:after{left:0;right:auto;transform:rotate(180deg)}
+.jb-sequence-step[data-direction=self]:before{height:14px;inset-inline-end:63%;border:2px solid ${C.accent};border-left:0;border-radius:0 4px 4px 0}
+.jb-sequence-step[data-direction=self]:after{left:0;right:auto;transform:rotate(180deg)}
+.jb-sequence-step[data-message=return]:before{border-color:${C.textDim};border-bottom-width:1px;border-bottom-style:dashed}
+.jb-sequence-step[data-message=return]:after{border-inline-start-color:${C.textDim}}
+.jb-sequence-step[data-message=return][data-direction=self]:before{border-width:1px;border-style:dashed;border-left:0}
+.jb-sequence-return{pointer-events:auto;background:${C.panel};color:${C.textDim};padding-inline:5px;font-size:11px}
+.jb-sequence-window .jb-sequence-step button{pointer-events:auto;display:grid;align-content:center;justify-items:center;min-width:0;max-width:100%;border:0;padding:3px 6px;background:${C.panel};color:${C.code};font:inherit;font-size:12px}
+.jb-sequence-step[data-direction=self] :is(button,.jb-sequence-return){margin-inline-end:auto}
+.jb-sequence-window :is(.jb-sequence-step,.jb-sequence-route) button:is(:hover,:focus-visible){text-decoration:underline}
+.jb-sequence-call{max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@container class-pane (max-width:500px){.jb-sequence-grid{--jb-sequence-route-width:154px}}
 .jb-class-viewport{flex:1;min-width:0;min-height:0;overflow:auto;cursor:grab;touch-action:none}.jb-class-stage{position:relative;overflow:hidden;margin-inline:auto}.jb-class-canvas{position:absolute;left:0;top:0;transform-origin:top left}.jb-class-links{position:absolute;inset:0;stroke:${C.textDim};stroke-width:1.5;pointer-events:none}
 .jb-class-card{position:absolute;box-sizing:border-box;border:1px solid color-mix(in srgb,${C.modified} 22%,${C.border});border-radius:3px;background:color-mix(in srgb,${C.modified} 3%,${C.panel});display:flex;flex-direction:column;overflow:hidden;cursor:default;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .jb-class-card[data-kind=protocol]{border-color:color-mix(in srgb,${C.added} 28%,${C.border});background:color-mix(in srgb,${C.added} 4%,${C.panel})}
@@ -2026,6 +2099,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
     }
 
     const ClassGraphWindow = createClassGraphUI(React, api);
+    const CallSequenceWindow = createCallSequenceUI(React, api);
     const { useDebugger, DebugPane, EvaluationDialog, DebugHover, controlItems: debugControlItems } = createDebugUI(React, api, { createPortal, usePopupDismiss });
 
     /** An explicit local port/PID prompt uses the editor's Enter/Escape interaction. */
@@ -2149,6 +2223,11 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           return;
         }
         setMenu({ ...anchor, items: [...changeActions, ...editorActions,
+        ...(!source.external && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(source.path) ? [{
+          id: 'call-sequence', label: t('sequence.title'), run: () => callbacks.current.onCallSequence({
+            path: source.path, version: source.version, line: at.line, character: at.character,
+          }),
+        }] : []),
         { id: 'class-relations', label: t('classes.title'), disabled: source.external, run: () => callbacks.current.onClasses({ path: callbacks.current.source.path, line: at.line }) },
         { id: 'debug-inspect', label: t('debug.inspect'), disabled: callbacks.current.blocked || debug.busy || debug.session?.state !== 'paused' || debug.selectedFrameId == null, run: () => setInspectRequest(value => value + 1) },
         { id: 'debug-start', label: t(debug.session?.state === 'paused' ? 'debug.continue' : 'debug.launch'), shortcut: 'F5', disabled: source.external || debug.busy || (debug.session?.id && !['paused', 'ended'].includes(debug.session.state)), run: () => debug.run() },
@@ -2479,6 +2558,10 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const [menu, setMenu] = useState(null);
       const closeMenu = useCallback(() => setMenu(null), []);
       const [classSeed, setClassSeed] = useState(null);
+      const [sequenceSeed, setSequenceSeed] = useState(null);
+      const [sequenceDock, setSequenceDock] = useState('bottom');
+      const showClasses = seed => { setSequenceSeed(null); setClassSeed(seed); };
+      const showSequence = seed => { setClassSeed(null); setSequenceSeed(seed); };
       const [classDock, setClassDock] = useState('right');
       const navigationRef = useRef(null);
       const diffRef = useRef(null);
@@ -2721,17 +2804,17 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           if (event.key === 'F4') { event.preventDefault(); event.stopPropagation(); setView('source'); }
           if ((event.metaKey || event.ctrlKey) && ['[', ']'].includes(event.key)) { event.preventDefault(); event.stopPropagation(); navigate(event.key === '[' ? -1 : 1); }
         } },
-        h('div', { ref: paneLayout.workspace, className: 'jb-code-workspace', 'data-tree-only': !paneOnly && !target && !commitPreview && !splitHost.split && !classSeed }, h('div', { className: 'jb-tree' },
+        h('div', { ref: paneLayout.workspace, className: 'jb-code-workspace', 'data-tree-only': !paneOnly && !target && !commitPreview && !splitHost.split && !classSeed && !sequenceSeed }, h('div', { className: 'jb-tree' },
           h('div', { className: 'jb-tree-toolbar' },
             h('div', { className: 'jb-filter' }, searchGlyph(), h('input', { ref: filterInput, type: 'search', value: filter, 'aria-label': t('tree.findName'), placeholder: t('filter.placeholder'), onChange: event => setFilter(event.target.value) })),
             h('button', { type: 'button', className: 'jb-tb-btn', title: t('tree.showIgnored'), 'aria-label': t('tree.showIgnored'), 'aria-pressed': includeIgnored, disabled: !isRepo, onClick: toggleIgnored }, lucideSvg([h('path', { d: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z' }), h('circle', { cx: 12, cy: 12, r: 3 })], 16)),
-            h('button', { type: 'button', className: 'jb-tb-btn', title: t('classes.title'), 'aria-label': t('classes.title'), disabled: !isRepo || content?.external, onClick: () => setClassSeed({ path: target?.path, line: reader.current?.position?.().line ?? target?.line ?? 0 }) }, lucideSvg([h('rect', { x: 8, y: 2, width: 8, height: 6, rx: 1 }), h('path', { d: 'M12 8v5M5 13v3m14-3v3' }), h('rect', { x: 2, y: 16, width: 6, height: 6, rx: 1 }), h('rect', { x: 16, y: 16, width: 6, height: 6, rx: 1 })], 16)),
+            h('button', { type: 'button', className: 'jb-tb-btn', title: t('classes.title'), 'aria-label': t('classes.title'), disabled: !isRepo || content?.external, onClick: () => showClasses({ path: target?.path, line: reader.current?.position?.().line ?? target?.line ?? 0 }) }, lucideSvg([h('rect', { x: 8, y: 2, width: 8, height: 6, rx: 1 }), h('path', { d: 'M12 8v5M5 13v3m14-3v3' }), h('rect', { x: 2, y: 16, width: 6, height: 6, rx: 1 }), h('rect', { x: 16, y: 16, width: 6, height: 6, rx: 1 })], 16)),
             h('button', { type: 'button', className: 'jb-tb-btn', title: t('tree.locate'), 'aria-label': t('tree.locate'), disabled: !target || !files?.includes(target.path), onClick: () => { setFilter(''); setRevealRevision(value => value + 1); } }, lucideSvg([h('circle', { cx: 12, cy: 12, r: 6 }), h('path', { d: 'M12 2v6m0 8v6M2 12h6m8 0h6' })], 16)),
             h('button', { type: 'button', className: 'jb-tb-btn', title: t('tree.findDirectory'), 'aria-label': t('tree.findDirectory'), disabled: !isRepo, onClick: () => onFindInFiles('') }, searchGlyph(16))),
           treeTruncated ? h('div', { className: 'jb-tree-hint', role: 'status' }, t('tree.truncated')) : null,
           treeError ? h('div', { className: 'jb-notice' }, treeError) : files === null ? h('div', { className: 'jb-tree-hint' }, t('loading')) : h(WorkspaceTree, { files, changes, selectedPath: target?.path, onSelect: openFile, onMenu: fileMenu, filter, revealRevision, t })),
         !paneOnly ? h(PaneDivider, { layout: paneLayout, t }) : null,
-        h('div', { className: 'jb-reader-layout' }, h('div', { className: 'jb-reader-workspace', 'data-class-dock': classDock },
+        h('div', { className: 'jb-reader-layout' }, h('div', { className: 'jb-reader-workspace', 'data-class-dock': sequenceSeed ? sequenceDock : classDock },
         h('div', { className: 'jb-editors-split', 'data-split': !paneOnly && Boolean(splitHost.split), 'data-axis': splitHost.split?.axis, 'data-reverse': splitHost.split?.reverse },
         h('div', { ref: detailRef, tabIndex: -1, className: 'jb-detail jb-editor-primary', 'data-editor-group': group, ...splitHost.handlers(group), 'aria-busy': commitPreview ? undefined : loading },
           commitPreview ? h(CommitFilePreview, { key: commitPreview.hash + ':' + commitPreview.file.path, cwd, preview: commitPreview, t, onClose: onCloseCommitPreview, ...commitReview }) : null,
@@ -2772,7 +2855,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
                     } else if (currentText !== original) onEdit({ ...content, cwd, group, currentText });
                   },
                   onSave: () => { if (editing) draftControls.current?.save(); },
-                  target: draftSource ? target : shownTarget, onClasses: setClassSeed, onDefinition: define, t, debug, busy: navigation.busy, positionBlocked: refreshing || loading || !contentMatches, blocked: refreshing || loading || !contentMatches || (editing && draftDirty),
+                  target: draftSource ? target : shownTarget, onClasses: showClasses, onCallSequence: showSequence, onDefinition: define, t, debug, busy: navigation.busy, positionBlocked: refreshing || loading || !contentMatches, blocked: refreshing || loading || !contentMatches || (editing && draftDirty),
                   onReader: instance => { reader.current = instance; }, canBack: splitHost.canBack, canForward: splitHost.canForward, onNavigate: navigate, onShowDiff: isRepo && !draftSource ? () => { if (!content.external) { remember(); setView('diff'); } } : undefined,
                   onOpenDocument: destination => visitDestination(destination),
                   definitions: navigation.targets, implementationResults: navigation.implementation, onChooseDefinition: item => visitDestination({ ...item, focusSource: true }, navigation.origin) })
@@ -2789,7 +2872,9 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         !paneOnly && splitHost.split ? h(PaneDivider, { layout: paneLayout, t, pane: 'editor' }) : null,
         !paneOnly && splitHost.split ? h('div', { className: 'jb-editor-secondary' }, h(CodeBrowser, { key: 'secondary', cwd, changes, isRepo, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks: bookmarks, initialTarget: splitHost.split.initial, paneOnly: true, groupHost: splitHost, sharedDebug: controller,
           onActiveFile, refreshRevision, refreshing, onShowDebug, onFindInFiles, onExplain, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, desktopPaths, t })) : null),
-        classSeed ? h(PaneDivider, { layout: paneLayout, t, pane: 'classes' }) : null,
+        classSeed || sequenceSeed ? h(PaneDivider, { layout: paneLayout, t, pane: 'classes' }) : null,
+        sequenceSeed ? h(CallSequenceWindow, { cwd, seed: sequenceSeed, dock: sequenceDock, onDock: setSequenceDock,
+          onOpen: destination => visitDestination(destination), onClose: () => { setSequenceSeed(null); reader.current?.focus(); }, t }) : null,
         classSeed ? h(ClassGraphWindow, { cwd, seed: classSeed, currentPath: target?.path ?? null, files, external: target?.path?.startsWith('dsh-library://') === true, dock: classDock, onDock: setClassDock, onOpen: destination => visitDestination(destination), onClose: () => { setClassSeed(null); reader.current?.focus(); }, t }) : null))),
         debugHost ? createPortal(h(DebugPane, { debug, t, onMenu: (anchor, frame) => setMenu({ ...anchor, title: frame.name + ' · ' + (frame.path ? frame.path + ':' + frame.line : t('debug.external')), items: [
           { id: 'source', label: t('files.read'), shortcut: 'Enter / F4', disabled: !frame.path, run: () => debug.selectFrame(frame.id, true) },
