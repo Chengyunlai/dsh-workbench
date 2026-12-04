@@ -625,9 +625,11 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------------------- css
     const css = `
 .jb-root{container-type:inline-size;container-name:git-panel;box-sizing:border-box;flex:1;width:100%;min-width:0;height:100%;max-height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:${C.bg};color:${C.text};font-size:13px;line-height:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif}
-.jb-toolbar{flex:none;display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;background:${C.toolbar};border-bottom:1px solid ${C.border}}
+.jb-toolbar{box-sizing:border-box;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:38px;padding:5px 10px;background:${C.toolbar};border-bottom:1px solid ${C.border}}
 .jb-toolbar .jb-selectwrap{position:relative;display:inline-flex;align-items:center;gap:6px;min-width:0}
 .jb-toolbar svg.jb-tool-icon{flex:none;color:${C.text}}
+.jb-toolbar .jb-review-btn{flex:none;white-space:nowrap}
+.jb-toolbar .jb-tb-btn{flex-shrink:0}
 .jb-select{box-sizing:border-box;height:26px;min-width:110px;max-width:220px;color:${C.text};background:${C.toolbar};border:1px solid ${C.border};border-radius:4px;font:inherit;font-size:12.5px;line-height:20px;padding:0 22px 0 8px;outline:none;cursor:pointer;appearance:none}
 .jb-selectwrap:after{content:"";position:absolute;right:8px;top:calc(50% - 4px);width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);pointer-events:none}
 .jb-select:hover{border-color:${C.accent}}
@@ -1068,7 +1070,7 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-loghash{flex:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;color:${C.textDim};background:${C.panel};border:1px solid ${C.border};border-radius:6px;padding:1px 6px}
 
 @container git-panel (max-width:720px){
-.jb-toolbar{height:auto;min-height:38px;flex-wrap:wrap;padding:6px 10px;gap:6px}
+.jb-toolbar{gap:6px}
 .jb-toolbar .jb-selectwrap{flex:1 1 150px;max-width:100%}
 .jb-select{width:100%;max-width:100%;min-width:0}
 .jb-branchinfo{max-width:100%;flex-wrap:wrap}

@@ -192,6 +192,19 @@ test('a newer document cancels a pending summary, and summary failures offer ret
   assert.equal(ui.originals[0].options.kind, 'changes-review');
 });
 
+test('the workbench toolbar wraps whole controls and keeps action labels on one line', async context => {
+  const ui = await panel(context, server());
+  const toolbar = ui.container.querySelector('.jb-toolbar');
+  const style = ui.dom.window.getComputedStyle;
+  assert.equal(style(toolbar).flexWrap, 'wrap');
+  const buttons = Array.from(toolbar.querySelectorAll('.jb-review-btn'));
+  assert.ok(buttons.length >= 2);
+  for (const button of buttons) {
+    assert.equal(style(button).whiteSpace, 'nowrap');
+    assert.equal(style(button).flexShrink, '0');
+  }
+});
+
 test('bottom icons switch one shared window, preserve terminal output and select debugging on a new breakpoint stop', async context => {
   let revision = 1;
   const session = () => ({ id: 'tool-window', name: 'Sample', state: 'paused', revision, pauseId: revision,

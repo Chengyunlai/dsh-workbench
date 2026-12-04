@@ -2,7 +2,7 @@
 
 ## 1.6.7
 
-Open several terminals in the same session, switch between them by number, and close the selected terminal independently. File saves retain your draft and explain operating-system permission failures or disk version conflicts. Update through the Harness plugin manager.
+Open several terminals in the same session, switch between them by number, and close the selected terminal independently. File saves retain your draft and explain operating-system permission failures or disk version conflicts. The top toolbar moves entire controls to the next row when space is tight, keeping button labels intact. Update through the Harness plugin manager.
 
 ## 1.6.6
 
