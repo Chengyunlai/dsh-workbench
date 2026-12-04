@@ -16,12 +16,13 @@ import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { properties } from '@codemirror/legacy-modes/mode/properties';
 import { makefile } from 'codemirror-lang-makefile';
 import { tags, styleTags, tagHighlighter, highlightTree } from '@lezer/highlight';
+import { documentationComments } from './doc-comments.js';
 
 const fenceExtensions = { js: 'js', javascript: 'js', node: 'js', jsx: 'jsx', ts: 'ts', typescript: 'ts', tsx: 'tsx', py: 'py', python: 'py', go: 'go', golang: 'go', java: 'java', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', sh: 'sh', bash: 'sh', shell: 'sh', zsh: 'sh', ini: 'ini', make: 'mk', makefile: 'mk' };
 const fencePath = info => { const extension = fenceExtensions[info.trim().split(/\s/)[0].toLowerCase()]; return extension ? 'fence.' + extension : null; };
 
 function sourceLanguage(path) {
-  let support, rules;
+  let support, rules, wrap;
   if (/\.(?:md|markdown|mdown)$/i.test(path)) {
     return markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, pasteURLAsLink: false,
       codeLanguages: info => {
@@ -40,11 +41,13 @@ function sourceLanguage(path) {
   if (/\.(?:[cm]?[jt]s|[jt]sx|jsonc)$/i.test(path)) {
     support = javascript({ typescript: /\.(?:[cm]?ts|tsx)$/i.test(path), jsx: /\.[jt]sx$/i.test(path) });
     rules = { 'Decorator/...': tags.annotation };
+    if (!/\.jsonc$/i.test(path)) wrap = documentationComments;
   } else if (/\.go$/i.test(path)) {
     support = go();
     rules = { 'MethodDecl/FieldName': tags.function(tags.definition(tags.propertyName)) };
   } else if (/\.java$/i.test(path)) {
     support = java();
+    wrap = documentationComments;
     rules = {
       'ClassDeclaration/Definition InterfaceDeclaration/Definition EnumDeclaration/Definition RecordDeclaration/Definition': tags.definition(tags.className),
       'MethodDeclaration/Definition ConstructorDeclaration/Definition': tags.function(tags.definition(tags.variableName)),
@@ -54,7 +57,7 @@ function sourceLanguage(path) {
     support = python();
     rules = { 'Decorator/...': tags.annotation, 'TypeDef/...': tags.typeName };
   } else return [];
-  return new LanguageSupport(support.language.configure({ props: [styleTags(rules)] }), support.support);
+  return new LanguageSupport(support.language.configure({ props: [styleTags(rules)], wrap }), support.support);
 }
 
 const sourceHighlighting = tagHighlighter([

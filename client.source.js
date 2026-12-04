@@ -800,6 +800,10 @@ window.__ModuleLoader__.load({
 .jb-document-checkbox{color:${C.accent}}
 .jb-document ::selection{background:${C.textSelection};color:${C.code}}
 ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + role + ',.jb-diffbody .jb-syntax-' + role + '{color:' + color + '}').join('\n')}
+.jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment.jb-markdown-code{color:${C.syntax.string}}
+.jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment:is(.jb-markdown-heading,.jb-markdown-link,.jb-markdown-url){color:${C.accent}}
+.jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment:is(.jb-markdown-heading,.jb-markdown-strong){font-weight:500}
+.jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment.jb-markdown-emphasis{font-style:italic}
 .jb-editor-status{flex:none;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;padding:2px 10px;border-top:1px solid ${C.border};font-size:12px;color:${C.text}}
 .jb-editor-popup{box-sizing:border-box;position:fixed;z-index:10000;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:${C.toolbar};border:0;border-radius:5px;padding:4px;box-shadow:var(--dsw-elevation-panel);color:${C.text};font:13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .jb-editor-popup [role=menuitem]{display:flex;width:100%;justify-content:space-between;gap:18px;box-sizing:border-box;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;text-align:left;padding:5px 8px;cursor:default}

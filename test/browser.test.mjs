@@ -541,6 +541,24 @@ test('keyboard context menus close with Escape and stay outside clipped reader a
   assert.equal(ui.dom.window.document.activeElement, ui.container.querySelector('.cm-content'));
 });
 
+test('source editing updates TSDoc markup and leaves ordinary comments in the comment color', async context => {
+  const text = '/**\n * - `system`: message role\n * @see {@link Role}\n */\n// Ordinary `text`\nconst role = "system";';
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.tree') return Response.json({ files: ['roles.ts'] });
+    if (url.pathname === '/api/git.source') return Response.json({ path: 'roles.ts', text, version: 'source-v1', writeVersion: 'fs-v1' });
+  }));
+  await ui.click('roles.ts');
+  const content = ui.container.querySelector('.cm-content');
+  const byClass = name => Array.from(content.querySelectorAll(name), node => node.textContent);
+  assert.deepEqual(byClass('.jb-markdown-code'), ['system']);
+  assert.deepEqual(byClass('.jb-markdown-link'), ['Role']);
+  assert.deepEqual(byClass('.jb-syntax-annotation'), ['@see', '@link']);
+  const start = text.indexOf('system');
+  await act(async () => ui.editor().dispatch({ changes: { from: start, to: start + 'system'.length, insert: 'user' } }));
+  assert.deepEqual(byClass('.jb-markdown-code'), ['user']);
+  assert.ok(byClass('.jb-syntax-comment').includes('// Ordinary `text`'));
+});
+
 test('Go, Java, Python, JavaScript and TypeScript share the read-only reader with syntax highlighting', async context => {
   const samples = [
     ['sample.go', 'package demo\n// Render is a function\ntype Shape struct { Size int }\nfunc (s Shape) Render() string { return "ok" }\nfunc main() { Render(); println(42) }', [
