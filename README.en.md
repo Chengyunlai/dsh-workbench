@@ -38,13 +38,13 @@ npm ci --omit=dev
 | Task | How to do it in the workbench |
 | --- | --- |
 | **Read source** | Find code with the file tree and content search. Tabs retain reading positions and support highlighting, folding, occurrence highlighting, definitions, and Back/Forward. Right-click a tab to close it, the other tabs, or all tabs. |
-| **Explore Python class relationships** | Open a hierarchy tree or docked diagram from the file-tree toolbar or Python source menu. Inspect inheritance, abstract classes, declared Protocol bases, and factory return associations grounded in source. Open source from class and method nodes. Class relationships are currently Python-only and in beta. |
+| **Explore class and interface relationships** | Open a hierarchy tree or docked diagram from the file-tree toolbar or source menu. Inspect inheritance and Protocol relationships in Python, or class inheritance, interface implementations, and factory implementations in TypeScript. Open source from the graph nodes. |
 | **Read documents and images** | Open Markdown from a conversation in a reading preview or switch to source. The preview shows YAML titles, tags, and fields, highlighted code blocks, and file links. Tabs also preview images and icons such as PNG, SVG, and ICNS. |
-| **Review Git changes** | Browse staged, working-tree, and untracked changes, line diffs, commit graphs, and commit details. Double-click a diff line to open current source. Send selected diff lines to a new conversation as a change task or an explanation. |
+| **Review Git changes** | See uncommitted changes and Git blame alongside the source. Click a marker to expand its diff inline. Use Changes and History to review staged, working-tree and untracked files or inspect commits. Send selected diff lines to a new conversation as a change task or an explanation. |
 | **Inspect execution** | Launch or attach, set breakpoints, step, and select stack frames. While paused, inspect values on hover, expand objects, see inline values, or evaluate an expression. Clear all breakpoints in one action. |
 | **Run project commands** | Open the bottom terminal to run commands in the current conversation’s workspace using the Harness terminal service. The editor stays visible while you switch among Find, Changes, History, Memory cards, and Debugger. |
 
-Python diagrams use static source analysis. Definition results can open supported library sources and declaration files in read-only library tabs. [Class relationships](USAGE.en.md#python-class-relationships) · [Navigation limits](USAGE.en.md#navigation-behavior-and-limits)
+Definition results can open supported library sources and declaration files in read-only library tabs. [Python class relationships](USAGE.en.md#python-class-relationships) · [TypeScript class and interface relationships](USAGE.en.md#typescript-class-and-interface-relationships) · [Navigation limits](USAGE.en.md#navigation-behavior-and-limits)
 
 ## Explanations and memory cards
 

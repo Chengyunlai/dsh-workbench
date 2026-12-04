@@ -290,7 +290,7 @@ test('a right-side Git tab follows its own session instead of a different foregr
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     useId: () => 'test-tools',
     useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
-    useEffect: () => {}, useCallback: (f) => f, useMemo: (f) => f(), useRef: () => ({ current: null }),
+    useEffect: () => {}, useLayoutEffect: () => {}, useCallback: (f) => f, useMemo: (f) => f(), useRef: () => ({ current: null }),
   };
   vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: (spec) => { plugin = spec.factory(() => React); } } },

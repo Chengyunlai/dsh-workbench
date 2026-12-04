@@ -16,7 +16,10 @@ import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { properties } from '@codemirror/legacy-modes/mode/properties';
 import { makefile } from 'codemirror-lang-makefile';
 import { tags, styleTags, tagHighlighter, highlightTree } from '@lezer/highlight';
+import { Lexer } from 'marked';
 import { documentationComments } from './doc-comments.js';
+import { createGitGutter } from './git-gutter.js';
+import { createSourceAnnotations } from './source-annotations.js';
 
 const fenceExtensions = { js: 'js', javascript: 'js', node: 'js', jsx: 'jsx', ts: 'ts', typescript: 'ts', tsx: 'tsx', py: 'py', python: 'py', go: 'go', golang: 'go', java: 'java', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', sh: 'sh', bash: 'sh', shell: 'sh', zsh: 'sh', ini: 'ini', make: 'mk', makefile: 'mk' };
 const fencePath = info => { const extension = fenceExtensions[info.trim().split(/\s/)[0].toLowerCase()]; return extension ? 'fence.' + extension : null; };
@@ -133,6 +136,18 @@ export function highlightSourceLines(text, path) {
 }
 
 const debugEffect = StateEffect.define();
+const changePreviewEffect = StateEffect.define();
+const changePreviewField = StateField.define({
+  create: () => Decoration.none,
+  update(decorations, transaction) {
+    return transaction.effects.find(effect => effect.is(changePreviewEffect))?.value ?? (transaction.docChanged ? Decoration.none : decorations);
+  },
+  provide: field => EditorView.decorations.from(field),
+});
+class ChangePreviewWidget extends WidgetType {
+  constructor(node) { super(); this.node = node; }
+  toDOM() { return this.node; }
+}
 const debugField = StateField.define({
   create: () => ({ breakpoints: [], currentLine: null, selectedLine: null }),
   update(value, transaction) { for (const effect of transaction.effects) if (effect.is(debugEffect)) return effect.value; return value; },
@@ -240,6 +255,9 @@ function wordAt(state, position) {
   return null;
 }
 
+const hoverNames = new Set(['PropertyDefinition', 'PropertyName', 'PrivatePropertyDefinition', 'PrivatePropertyName',
+  'TypeDefinition', 'TypeName', 'VariableDefinition', 'VariableName']);
+
 /** Resolve the variable/member path ending at the hovered identifier, excluding literals, comments and computed receivers.
  * @param state - Parsed source document.
  * @param position - UTF-16 source position.
@@ -276,6 +294,52 @@ export function navigationScrollOptions(box, coords) {
   return null;
 }
 
+function appendHoverCode(parent, text, lang) {
+  const code = document.createElement('pre');
+  code.innerHTML = highlightDocumentCode(text, lang);
+  parent.append(code);
+}
+
+function renderSymbolHover(dom, hover, options) {
+  dom.replaceChildren();
+  if (hover.signature) appendHoverCode(dom, hover.signature, 'ts');
+  const reference = hover.reference;
+  const text = [reference?.summary ?? hover.documentation, hover.tags].filter(Boolean).join('\n\n');
+  if (text) {
+    const summary = document.createElement('div');
+    summary.className = 'jb-symbol-documentation';
+    summary.textContent = text;
+    dom.append(summary);
+  }
+  const examples = reference ? [reference.example, ...(hover.examples ?? [])] : hover.examples;
+  if (examples?.length) {
+    const section = document.createElement('div');
+    section.className = 'jb-symbol-examples';
+    const heading = document.createElement('div');
+    heading.className = 'jb-symbol-example-label';
+    heading.textContent = options.symbolExample();
+    section.append(heading);
+    for (const example of examples) {
+      const tokens = Lexer.lex(example);
+      if (!tokens.some(token => token.type === 'code')) appendHoverCode(section, example, 'ts');
+      else for (const token of tokens) {
+        if (token.type === 'code') appendHoverCode(section, token.text, token.lang || 'ts');
+        else if (token.type !== 'space') section.append(document.createTextNode(token.raw.trimEnd()));
+      }
+    }
+    dom.append(section);
+  }
+  if (reference) {
+    const link = document.createElement('a');
+    link.href = reference.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = reference.label;
+    dom.append(link);
+  }
+  return dom.hasChildNodes();
+}
+
 /**
  * Mount a source reader; callers own its returned disposer.
  * @param parent - Empty editor container.
@@ -284,8 +348,43 @@ export function navigationScrollOptions(box, coords) {
  */
 export function createSourceEditor(parent, options) {
   let sourceVersion = options.version, inspectionKey = null, hoverTimer = null, hoverTarget = null, clickedValue = null;
+  let symbolHoverEnabled = false, symbolPointer = false;
+  const symbolTooltip = (view, position, side) => {
+    if (!symbolHoverEnabled || !symbolPointer || view.state.field(linkField).size) return null;
+    const token = syntaxTree(view.state).resolveInner(position, side);
+    const keyword = options.onKeywordHover?.(token, node => view.state.sliceDoc(node.from, node.to));
+    if (!keyword && !hoverNames.has(token.name)) return null;
+    const at = positionAt(view, token.from);
+    return { pos: token.from, end: token.to, above: true, arrow: true,
+      create() {
+        const dom = document.createElement('div');
+        dom.className = 'jb-symbol-hover';
+        if (!keyword) dom.textContent = options.symbolLoading;
+        const controller = new AbortController();
+        return { dom,
+          async mount() {
+            try {
+              const hover = keyword ?? await options.onSymbolHover(at, controller.signal);
+              if (controller.signal.aborted) return;
+              if (!hover || !renderSymbolHover(dom, hover, options)) {
+                view.dispatch({ effects: closeHoverTooltips });
+                return;
+              }
+            } catch (error) {
+              if (controller.signal.aborted) return;
+              dom.textContent = error.code === 'SOURCE_CHANGED' ? options.symbolChanged
+                : error.status === 404 && !error.code ? options.symbolReload : options.symbolFailed;
+            }
+            view.requestMeasure();
+          },
+          destroy: () => controller.abort(),
+        };
+      },
+    };
+  };
   const inspection = hoverTooltip((view, position, side) => {
-    if (!inspectionKey || (!clickedValue && (view.state.field(linkField).size || view.state.field(inspection.active).some(item => item.clicked)))) return null;
+    if (!inspectionKey) return symbolTooltip(view, position, side);
+    if (!clickedValue && (view.state.field(linkField).size || view.state.field(inspection.active).some(item => item.clicked))) return null;
     const clicked = clickedValue;
     const target = clicked?.target ?? debugHoverAt(view.state, position, side);
     if (!target) return null;
@@ -322,28 +421,46 @@ export function createSourceEditor(parent, options) {
     const line = state.doc.line(Math.min(Math.max(1, position.line + 1), state.doc.lines));
     return line.from + Math.min(Math.max(0, position.character ?? 0), line.length);
   };
-  const define = view => {
+  const define = (view, kind) => {
     const head = view.state.selection.main.head, word = wordAt(view.state, head);
-    if (word) options.onDefinition(positionAt(view, Math.min(head, word.to - 1)));
-    return true;
+    return word ? options.onDefinition(positionAt(view, Math.min(head, word.to - 1)), kind) !== false : !kind;
   };
   const contextMenu = view => {
     const box = view.coordsAtPos(view.state.selection.main.head);
     options.onContextMenu({ x: box?.left ?? 8, y: box?.bottom ?? 8 }, positionAt(view)); return true;
   };
-  const editability = new Compartment();
+  const gutterMenu = (view, line, event) => {
+    event.preventDefault();
+    view.dispatch({ selection: { anchor: line.from } });
+    options.onContextMenu({ x: event.clientX, y: event.clientY }, { ...positionAt(view), gutter: true }, Number(event.target.closest?.('.jb-git-mark')?.dataset.change));
+    return true;
+  };
+  const git = createGitGutter({ menu: gutterMenu, open: options.onGitChange, describe: options.gitChangeLabel });
+  const annotations = createSourceAnnotations({ menu: gutterMenu, openCommit: options.onBlameCommit,
+    blameLabel: options.blameLabel, bookmarkLabel: options.bookmarkLabel,
+    openUncommitted(view, line) {
+      const change = git.at(view, line)[0];
+      if (!change) return false;
+      options.onGitChange(change);
+      return true;
+    },
+  });
+  const editability = new Compartment(), wrapping = new Compartment();
   let writable = Boolean(options.writable);
+  let wrapped = Boolean(options.wrapped);
   const editingExtensions = enabled => [
     EditorState.readOnly.of(!enabled), EditorView.editable.of(enabled),
     EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': options.label, 'aria-readonly': String(!enabled) }),
   ];
   const createState = (text, path) => EditorState.create({ doc: text, extensions: [
-    editability.of(editingExtensions(writable)), EditorState.tabSize.of(2), history(),
+    editability.of(editingExtensions(writable)), wrapping.of(wrapped ? EditorView.lineWrapping : []), EditorState.tabSize.of(2), history(),
     EditorState.phrases.of(options.foldPhrases),
     EditorState.phrases.of(options.searchPhrases ?? {}),
-    debugField, debugLines, inlineValues, inspection, tooltips({ parent: document.body, position: 'fixed' }),
-    gutter({ class: 'jb-breakpoints', lineMarker: (view, line) => { const number = view.state.doc.lineAt(line.from).number, value = view.state.field(debugField); const point = value.breakpoints.find(item => item.line === number); return new BreakpointMarker(Boolean(point), point?.verified === true, value.currentLine === number, options.breakpointLabel); }, lineMarkerChange: update => update.transactions.some(transaction => transaction.effects.some(effect => effect.is(debugEffect))), domEventHandlers: { mousedown: (view, line, event) => { event.preventDefault(); options.onToggleBreakpoint(view.state.doc.lineAt(line.from).number); return true; } } }),
-    lineNumbers(), foldGutter(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), bracketMatching(),
+    debugField, debugLines, inlineValues, inspection, changePreviewField, tooltips({ parent: document.body, position: 'fixed' }),
+    annotations.blameExtensions, annotations.bookmarkExtensions,
+    gutter({ class: 'jb-breakpoints', lineMarker: (view, line) => { const number = view.state.doc.lineAt(line.from).number, value = view.state.field(debugField); const point = value.breakpoints.find(item => item.line === number); return new BreakpointMarker(Boolean(point), point?.verified === true, value.currentLine === number, options.breakpointLabel); }, lineMarkerChange: update => update.transactions.some(transaction => transaction.effects.some(effect => effect.is(debugEffect))), domEventHandlers: { contextmenu: gutterMenu, mousedown: (view, line, event) => { if (event.button !== 0 || event.ctrlKey) return false; event.preventDefault(); options.onToggleBreakpoint(view.state.doc.lineAt(line.from).number); return true; } } }),
+    lineNumbers({ domEventHandlers: { contextmenu: gutterMenu } }), foldGutter({ domEventHandlers: { contextmenu: gutterMenu } }), git.extensions,
+    highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), bracketMatching(),
     highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
     search({ top: true }),
     keymap.of(searchKeymap.filter(binding => ['Mod-f', 'Mod-g', 'Mod-Shift-g', 'F3', 'Shift-F3', 'Escape'].includes(binding.key))),
@@ -351,11 +468,16 @@ export function createSourceEditor(parent, options) {
     linkField,
     Prec.highest(keymap.of([
       { key: 'Mod-s', run: () => { if (!writable) return false; options.onSave?.(); return true; }, stopPropagation: true },
-      { key: 'Escape', run: view => { if (!hasHoverTooltips(view.state)) return false; view.dispatch({ effects: closeHoverTooltips }); return true; }, stopPropagation: true },
+      { key: 'Escape', run: view => {
+        if (view.state.field(changePreviewField).size) { options.onCloseGitChange(); return true; }
+        if (!hasHoverTooltips(view.state)) return false;
+        view.dispatch({ effects: closeHoverTooltips }); return true;
+      }, stopPropagation: true },
       { key: 'Mod-b', run: define, stopPropagation: true },
       { key: 'F9', run: view => { options.onToggleBreakpoint(positionAt(view).line + 1); return true; }, stopPropagation: true },
       ...[['F5', 'run'], ['Shift-F5', 'stop'], ['F8', 'next'], ['F7', 'stepIn'], ['Shift-F8', 'stepOut'], ['Alt-F5', 'pause'], ['Alt-F8', 'evaluate']].map(([key, action]) => ({ key, run: () => { options.onDebug(action); return true; }, stopPropagation: true })),
       { key: 'F12', run: define, stopPropagation: true },
+      { key: 'Mod-F12', run: view => define(view, 'implementation'), stopPropagation: true },
       { key: 'Shift-F10', run: contextMenu, stopPropagation: true },
       { key: 'Ctrl-g', mac: 'Meta-l', run: () => { options.onGoLine(); return true; }, stopPropagation: true },
       { key: 'Mod-[', run: view => { options.onBack(positionAt(view)); return true; }, stopPropagation: true },
@@ -365,7 +487,13 @@ export function createSourceEditor(parent, options) {
     ])),
     keymap.of(foldKeymap.map(binding => ({ ...binding, stopPropagation: true }))),
     keymap.of([...historyKeymap, ...defaultKeymap]),
-    EditorView.updateListener.of(update => { if (update.selectionSet) options.onPosition(positionAt(update.view)); if (update.docChanged && writable) options.onChange?.(update.state.doc.toString()); }),
+    EditorView.updateListener.of(update => {
+      if (update.selectionSet) options.onPosition(positionAt(update.view));
+      if (update.docChanged && writable) {
+        if (annotations.bookmarks(update.startState).length) options.onBookmarksChange?.(annotations.bookmarks(update.state));
+        options.onChange?.(update.state.doc.toString());
+      }
+    }),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (event.button === 3 || event.button === 4) {
@@ -386,6 +514,8 @@ export function createSourceEditor(parent, options) {
         options.onContextMenu({ x: event.clientX, y: event.clientY }, positionAt(view)); return true;
       },
       mousemove(event, view) {
+        symbolPointer = !event.sourceCapabilities?.firesTouchEvents && !event.metaKey && !event.ctrlKey && !event.buttons;
+        if (!symbolPointer && !inspectionKey && view.state.field(inspection.active).length) view.dispatch({ effects: closeHoverTooltips });
         if (event.target.closest?.('.jb-debug-inline')) {
           clearTimeout(hoverTimer); hoverTarget = null;
           return;
@@ -474,7 +604,11 @@ export function createSourceEditor(parent, options) {
       const options = center ? { y: 'center' } : navigationScrollOptions(view.scrollDOM.getBoundingClientRect(), view.coordsAtPos(anchor));
       if (options) scroll = EditorView.scrollIntoView(anchor, options);
     }
-    view.dispatch(scroll ? { selection: { anchor }, effects: scroll } : { selection: { anchor } });
+    const effects = scroll ? [scroll] : [];
+    if (position.unfold) foldedRanges(view.state).between(anchor, anchor, (from, to) => {
+      if (from <= anchor && anchor < to) effects.push(unfoldEffect.of({ from, to }));
+    });
+    view.dispatch({ selection: { anchor }, effects });
   };
   const restoreFolds = position => {
     if (position.folding?.version === sourceVersion) view.dispatch({ effects: position.folding.ranges.map(range => foldEffect.of(range)) });
@@ -482,9 +616,14 @@ export function createSourceEditor(parent, options) {
   restoreFolds(options.position);
   reveal(options.position, true);
   if (options.takeFocus) view.focus();
-  const dismiss = event => { clearTimeout(hoverTimer); if (!view.dom.contains(event.target) && !event.target.closest?.('.jb-debug-hover')) view.dispatch({ effects: closeHoverTooltips }); };
+  const dismiss = event => { clearTimeout(hoverTimer); if (!view.dom.contains(event.target) && !event.target.closest?.('.jb-debug-hover,.jb-symbol-hover')) view.dispatch({ effects: closeHoverTooltips }); };
   document.addEventListener('pointerdown', dismiss, true);
   return {
+    setSymbolHover: enabled => {
+      if (symbolHoverEnabled === enabled) return;
+      symbolHoverEnabled = enabled;
+      if (!enabled && !inspectionKey) view.dispatch({ effects: closeHoverTooltips });
+    },
     setInlineValues: (line, variables) => view.dispatch({ effects: inlineEffect.of(debugInlineValues(view.state, line, variables).map(item => ({ ...item, actions: inlineActions }))) }),
     setInspection: key => { if (key !== inspectionKey) { inspectionKey = key; clearTimeout(hoverTimer); hoverTarget = null; view.dispatch({ effects: [closeHoverTooltips, inlineEffect.of([])] }); } },
     inspect: () => { const head = view.state.selection.main.head; if (inspectionKey) activateHover(view, head, wordAt(view.state, head)?.to === head ? -1 : 1, { tooltip: inspection, until: transaction => transaction.selection !== undefined }); },
@@ -500,6 +639,33 @@ export function createSourceEditor(parent, options) {
       view.dispatch({ effects });
     },
     text: () => view.state.doc.toString(),
+    setGitChanges: (enabled, changes) => git.set(view, enabled, changes),
+    gitChanges: () => git.changes(view),
+    gitChangesAt: line => git.at(view, line),
+    setBlame: (enabled, ranges) => annotations.setBlame(view, enabled, ranges),
+    blameAt: line => annotations.blameAt(view, line),
+    setBookmarks: lines => annotations.setBookmarks(view, lines),
+    setWrapped: enabled => { if (enabled !== wrapped) { wrapped = enabled; view.dispatch({ effects: wrapping.reconfigure(enabled ? EditorView.lineWrapping : []) }); } },
+    setChangePreview: change => {
+      if (!change) { view.dispatch({ effects: changePreviewEffect.of(Decoration.none) }); return null; }
+      const line = view.state.doc.line(change.line);
+      const before = change.kind === 'deleted' && change.edge === 'before';
+      const node = document.createElement('div');
+      node.className = 'jb-git-inline-seat';
+      const decoration = Decoration.widget({ widget: new ChangePreviewWidget(node), block: true, side: before ? -1 : 1 });
+      view.dispatch({ effects: changePreviewEffect.of(Decoration.set([decoration.range(before ? line.from : line.to)])) });
+      return { seat: node, scroller: view.scrollDOM };
+    },
+    restoreGitChange: change => {
+      if (!writable || change.truncated || (change.removed && typeof change.beforeEndsInNewline !== 'boolean') || !git.changes(view).includes(change)) return;
+      const doc = view.state.doc;
+      const from = change.newStart > doc.lines ? doc.length : doc.line(change.newStart).from;
+      const after = change.newStart + change.added;
+      const to = after > doc.lines ? doc.length : doc.line(after).from;
+      const insert = change.before.join('\n') + (change.beforeEndsInNewline ? '\n' : '');
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from } });
+      view.focus();
+    },
     setVersion: version => { sourceVersion = version; },
     setWritable: enabled => {
       if (writable === enabled) return;

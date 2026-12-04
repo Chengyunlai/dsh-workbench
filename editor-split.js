@@ -4,9 +4,46 @@
  */
 export function createEditorSplit(React) {
   const { useRef, useState } = React;
-  return function useEditorSplit() {
+  return function useEditorSplit(initialTarget) {
     const groups = useRef({}), dragging = useRef(null);
     const [split, setSplit] = useState(null), [active, setActive] = useState('primary'), [over, setOver] = useState(null);
+    const [history, setHistory] = useState(() => ({
+      items: initialTarget ? [{ group: 'primary', target: initialTarget }] : [],
+      index: initialTarget ? 0 : -1,
+    }));
+    const sameFile = (entry, position) => entry?.group === position.group && entry.target.path === position.target.path;
+    const recordVisit = (origin, destination) => {
+      setHistory(old => {
+        const items = old.items.slice(0, old.index + 1);
+        if (origin) {
+          if (sameFile(items.at(-1), origin)) items[items.length - 1] = origin;
+          else items.push(origin);
+        }
+        const current = items.at(-1);
+        if (sameFile(current, destination) && current.target.line === destination.target.line
+          && current.target.character === destination.target.character) items[items.length - 1] = destination;
+        else items.push(destination);
+        return { items, index: items.length - 1 };
+      });
+    };
+    const destinationGroup = (path, preferred) => {
+      const other = preferred === 'primary' ? 'secondary' : 'primary';
+      if (groups.current[preferred]?.paths.includes(path)) return preferred;
+      return groups.current[other]?.paths.includes(path) ? other : preferred;
+    };
+    const restore = (delta, origin) => {
+      const entry = history.items[history.index + delta];
+      if (!entry) return;
+      const preferred = groups.current[entry.group] ? entry.group : 'primary';
+      const receiver = groups.current[destinationGroup(entry.target.path, preferred)];
+      if (!receiver) return;
+      setHistory(old => {
+        const items = [...old.items];
+        if (origin && sameFile(items[old.index], origin)) items[old.index] = origin;
+        return { items, index: old.index + delta };
+      });
+      receiver.receive({ ...entry.target, focusSource: true }, { record: false });
+    };
     const clear = () => { dragging.current = null; setOver(null); };
     const region = event => {
       if (event.target.closest('.jb-source-tabs')) return 'center';
@@ -23,7 +60,8 @@ export function createEditorSplit(React) {
       if (!keepSource) source?.remove(record.path);
       setActive(destination);
     };
-    return { groups, split, active, over, setActive,
+    return { groups, split, active, over, setActive, destinationGroup, recordVisit, restore,
+      canBack: history.index > 0, canForward: history.index + 1 < history.items.length,
       openSplit: setSplit,
       close: () => { setSplit(null); setActive('primary'); clear(); },
       drag: (group, path, event) => {
