@@ -1,6 +1,6 @@
 {
   "name": "@yunlai/dsh-workbench",
-  "version": "1.6.8",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "build": "node build-client.mjs",
@@ -29,6 +29,7 @@
     "client.terminal.js",
     "THIRD_PARTY_NOTICES.txt",
     "navigation.js",
+    "git-line-changes.js",
     "python-class-graph.js",
     "workspace-search.js",
     "image-preview.js",
@@ -36,6 +37,7 @@
     "language-servers.js",
     "scripts/configure-languages.mjs",
     "typescript-worker.js",
+    "typescript-class-graph.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -81,6 +83,7 @@
     "@deepseek-ai/schemastery": "3.19.0",
     "@lezer/python": "1.1.19",
     "chokidar": "5.0.0",
+    "diff": "9.0.0",
     "pyright": "1.1.414",
     "typescript": "6.0.3",
     "vscode-jsonrpc": "10.0.0"

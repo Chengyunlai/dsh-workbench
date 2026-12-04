@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const source = { 'src/main.ts': "const emoji = '😀'; render();", 'src/lib.ts': 'export function render() {}' };
 
-async function panel(testContext, fetch, { dock, paneSizes, platform, navigation, terminal = false, desktopPaths } = {}) {
+async function panel(testContext, fetch, { dock, paneSizes, platform, navigation, terminal = false, desktopPaths, existingWorkbenchPane } = {}) {
   let dictionary = {};
   const t = (key, vars = {}) => Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), dictionary[key] ?? key);
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'https://harness.test/' });
@@ -76,8 +76,12 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   let renderer = createRoot(container);
   const render = () => {
     tabInfo.tab.navigation = navigation;
-    renderer.render(React.createElement(Panel, { sessionId: 'own', t, useWorkspaces: select => select({ items }), useSessions: select => select({ byId }),
-      useTabInfo: navigation ? () => tabInfo : undefined }));
+    const props = { sessionId: 'own', t, useWorkspaces: select => select({ items }), useSessions: select => select({ byId }) };
+    renderer.render(React.createElement(React.Fragment, null,
+      existingWorkbenchPane ? React.createElement(Panel, { ...props, useTabInfo: () => ({
+        panel: { id: existingWorkbenchPane }, tab: { id: 'existing-workbench', visible: false, navigation: { address: 'sidebar://git', revision: 0 } },
+      }) }) : null,
+      React.createElement(Panel, { ...props, useTabInfo: navigation ? () => tabInfo : undefined })));
   };
   await act(async () => { render(); });
   const reopen = async () => { await act(async () => renderer.unmount()); renderer = createRoot(container); await act(async () => render()); };
@@ -145,6 +149,84 @@ test('conversation documents open as workbench reading previews, reuse file tabs
   assert.equal(ui.originals.length, 1);
   assert.equal(ui.originals[0].options.kind, 'changes-review');
   assert.equal(ui.originals[0].options.params.index, 0);
+});
+
+test('a conversation source link opens in the existing Workbench pane and closes its temporary preview', async context => {
+  const ui = await panel(context, server(), {
+    existingWorkbenchPane: 'workbench-pane',
+    navigation: { address: 'dsh-resource://file/session/own/src/lib.ts', params: { line: 2 }, revision: 1 },
+  });
+  assert.equal(ui.opened.length, 1);
+  assert.equal(ui.opened[0].options.paneId, 'workbench-pane');
+  assert.equal(ui.opened[0].options.replaceTab, undefined);
+  assert.equal(ui.opened[0].options.params.documentPreview.target.line, 1);
+  assert.equal(ui.closeCount(), 1);
+});
+
+test('a definition jump focuses the existing file in a manually split editor', async context => {
+  const requests = [];
+  const ui = await panel(context, server(null, requests));
+  await ui.click('src');
+  await ui.click('main.ts');
+  await ui.click('lib.ts');
+  const group = id => ui.container.querySelector(`[data-editor-group=${id}]`);
+  await ui.menu(group('primary').querySelector('[role=tab][aria-label="src/lib.ts"]'), 'files.splitRight');
+  const secondary = EditorView.findFromDOM(group('secondary').querySelector('.cm-content'));
+  const reads = requests.filter(request => request.name === '/api/git.source').length;
+  await ui.caret(source['src/main.ts'].indexOf('render'));
+  await ui.key('F12');
+  assert.equal(group('primary').querySelector('[role=tab][aria-label="src/lib.ts"]'), null);
+  assert.equal(EditorView.findFromDOM(group('secondary').querySelector('.cm-content')), secondary);
+  assert.equal(secondary.state.selection.main.head, 16);
+  assert.equal(ui.dom.window.document.activeElement, secondary.contentDOM);
+  const back = group('secondary').querySelector('[aria-label="' + ui.t('files.back') + '"]');
+  await act(async () => back.click());
+  assert.equal(ui.editor().state.selection.main.head, source['src/main.ts'].indexOf('render'));
+  assert.equal(ui.dom.window.document.activeElement, ui.editor().contentDOM);
+  await ui.key(']', { ctrlKey: true });
+  assert.equal(ui.dom.window.document.activeElement, secondary.contentDOM);
+  assert.equal(secondary.state.selection.main.head, 16);
+  assert.equal(requests.filter(request => request.name === '/api/git.source').length, reads);
+});
+
+test('TypeScript implementation navigation opens the selected method and returns to its declaration', async context => {
+  const requests = [];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.definition' && url.searchParams.get('kind') === 'implementation') {
+      return Response.json({ implementation: true, targets: [{ path: 'src/lib.ts', line: 0, character: 16 }], external: 0 });
+    }
+  }, requests));
+  await ui.click('src');
+  await ui.click('main.ts');
+  const origin = source['src/main.ts'].indexOf('render');
+  await ui.caret(origin);
+  await ui.menu(ui.container.querySelector('.cm-content'), 'files.implementation');
+  const query = requests.find(request => request.name === '/api/git.definition').params;
+  assert.equal(query.get('kind'), 'implementation');
+  assert.equal(ui.editor().state.selection.main.head, 16);
+  await ui.key('[', { ctrlKey: true });
+  assert.equal(ui.editor().state.selection.main.head, Number(query.get('character')));
+  await ui.caret(origin);
+  await ui.key('F12', { ctrlKey: true });
+  assert.equal(requests.filter(request => request.name === '/api/git.definition').at(-1).params.get('kind'), 'implementation');
+  assert.equal(ui.editor().state.selection.main.head, 16);
+});
+
+test('the definition menu shows standard-library file names and keeps the full path in the title', async context => {
+  const path = '/long/path/to/node_modules/typescript/lib/lib.es5.d.ts';
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.definition') return Response.json({ targets: [
+      { path: 'dsh-library://first/lib.es5.d.ts', line: 14, character: 0, displayPath: path, external: true, standardLibrary: true },
+      { path: 'dsh-library://next/lib.es2018.promise.d.ts', line: 21, character: 0, displayPath: path.replace('es5', 'es2018.promise'), external: true, standardLibrary: true },
+    ], external: 0 });
+  }));
+  await ui.click('src');
+  await ui.click('main.ts');
+  await ui.caret(source['src/main.ts'].indexOf('render'));
+  await ui.key('F12');
+  const items = [...ui.dom.window.document.querySelectorAll('.jb-definition-menu [role=menuitem]')];
+  assert.deepEqual(items.map(item => item.textContent), ['lib.es5.d.ts:15', 'lib.es2018.promise.d.ts:22']);
+  assert.equal(items[0].title, ui.t('files.standardLibrary') + '\n' + path + ':15');
 });
 
 test('file links decode their own session path and a stale review cannot redirect a newer session', async context => {
@@ -557,6 +639,173 @@ test('source editing updates TSDoc markup and leaves ordinary comments in the co
   await act(async () => ui.editor().dispatch({ changes: { from: start, to: start + 'system'.length, insert: 'user' } }));
   assert.deepEqual(byClass('.jb-markdown-code'), ['user']);
   assert.ok(byClass('.jb-syntax-comment').includes('// Ordinary `text`'));
+});
+
+test('ordinary hover shows a symbol signature and documentation and aborts when a file is replaced', async context => {
+  const requests = [];
+  let response = null, finish;
+  const ui = await panel(context, server((url, options) => {
+    if (url.pathname === '/api/git.hover') {
+      return response instanceof Response ? response : response ? Response.json(response) : new Promise(resolve => { finish = resolve; });
+    }
+  }, requests));
+  await ui.click('src');
+  await ui.click('main.ts');
+  const view = ui.editor();
+  const text = view.state.doc.toString(), offset = text.indexOf('render');
+  const doc = ui.dom.window.document;
+  view.posAtCoords = () => offset + 1;
+  view.coordsAtPos = () => ({ left: 10, right: 12, top: 5, bottom: 20 });
+  const hover = () => act(async () => {
+    view.contentDOM.querySelector('.cm-line').dispatchEvent(new ui.dom.window.MouseEvent('mousemove', { bubbles: true, clientX: 11, clientY: 10 }));
+    await new Promise(resolve => setTimeout(resolve, 350));
+  });
+  const tooltip = () => doc.querySelector('.jb-symbol-hover');
+  response = new Response('Not Found', { status: 404 });
+  await hover();
+  assert.equal(tooltip()?.textContent, ui.t('files.hoverReload'));
+  await ui.key('Escape');
+  response = { hover: { signature: 'function render(): void', documentation: 'Renders <the result>.',
+    examples: ['```ts\nconst result = render();\n```'] } };
+  await hover();
+  assert.equal(tooltip()?.querySelector('pre')?.textContent, 'function render(): void');
+  assert.equal(tooltip()?.querySelector('.jb-symbol-documentation')?.textContent, 'Renders <the result>.');
+  assert.equal(tooltip().querySelector('the'), null);
+  assert.equal(tooltip().querySelector('.jb-symbol-example-label').textContent, ui.t('files.hoverExample'));
+  assert.equal(tooltip().querySelector('.jb-symbol-examples pre').textContent, 'const result = render();');
+  assert.equal(tooltip().querySelector('a'), null);
+  assert.equal(requests.find(request => request.name === '/api/git.hover').params.get('character'), String(offset));
+  await ui.key('Escape');
+  assert.equal(tooltip(), null);
+  response = { hover: { signature: 'interface Promise<T>', documentation: 'Standard library comment.', standardLibrary: 'Promise' } };
+  await hover();
+  assert.match(tooltip().querySelector('.jb-symbol-documentation').textContent, /异步操作.*await/);
+  assert.match(tooltip().querySelector('.jb-symbol-examples pre').textContent, /await Promise\.resolve\(42\)/);
+  assert.equal(tooltip().querySelector('a').href, 'https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Promise');
+  await ui.key('Escape');
+  response = null;
+  await hover();
+  const pending = requests.filter(request => request.name === '/api/git.hover').at(-1);
+  await ui.click('lib.ts');
+  assert.equal(pending.signal.aborted, true);
+  await act(async () => finish(Response.json({ hover: { documentation: 'Stale content' } })));
+  assert.equal(tooltip(), null);
+});
+
+test('the source gutter links inline changes, blame and line actions without toggling a breakpoint on right-click', async context => {
+  const requests = [];
+  const hash = 'a'.repeat(40);
+  const changes = [
+    { oldStart: 1, newStart: 1, removed: 1, added: 1, before: ['const n = 0;'], after: ['const n = 1;'], beforeEndsInNewline: true },
+    { oldStart: 3, newStart: 3, removed: 0, added: 1, before: [], after: ['const bonus = 2;'] },
+    { oldStart: 4, newStart: 5, removed: 1, added: 0, before: ['const gone = 3;'], after: [] },
+  ];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.status') return Response.json({ isRepo: true, capabilities: { lineChanges: true, blame: true }, branch: 'main', changes: [] });
+    if (url.pathname === '/api/git.source' && url.searchParams.get('path') === 'src/main.ts') {
+      return Response.json({ path: 'src/main.ts', text: 'const n = 1;\nconsole.log(n);\nconst bonus = 2;\nconsole.log(bonus);\n', version: 'git-v1', writeVersion: 'write-v1' });
+    }
+    if (url.pathname === '/api/git.lineChanges') {
+      const main = url.searchParams.get('path') === 'src/main.ts';
+      return Response.json({ version: main ? 'git-v1' : 'source-v1', changes: main ? changes : [] });
+    }
+    if (url.pathname === '/api/git.blame') return Response.json({ version: 'git-v1', attribution: [
+      { line: 1, count: 1, hash: null }, { line: 2, count: 1, hash, author: 'Fixture author', time: 1723500000, summary: 'Commit message' },
+    ] });
+    if (url.pathname === '/api/git.commit') return Response.json({ found: true, hash, short: hash.slice(0, 7), subject: 'Commit message', author: 'Fixture author', parents: [], files: [] });
+  }, requests));
+  await ui.click('src'); await ui.click('main.ts');
+  const doc = ui.dom.window.document;
+  const marks = () => [...doc.querySelectorAll('.jb-git-mark')];
+  assert.deepEqual(marks().map(mark => mark.dataset.kind), ['modified', 'added', 'deleted']);
+  assert.equal(marks().at(-1).dataset.edge, 'after');
+  assert.equal(requests.find(request => request.name === '/api/git.lineChanges').params.get('version'), 'git-v1');
+  await act(async () => marks()[0].click());
+  const preview = doc.querySelector('.jb-git-preview');
+  assert.ok(preview.closest('.cm-content'));
+  assert.match(preview.querySelector('.jb-dline-del').textContent, /const n = 0/);
+  assert.match(preview.querySelector('.jb-dline-add').textContent, /const n = 1/);
+  await ui.click('gitLine.copyBefore');
+  assert.equal(doc.querySelector('[role=dialog] textarea').value, 'const n = 0;\n');
+  await ui.key('Escape');
+  await ui.click('gitLine.next');
+  assert.match(doc.querySelector('.jb-git-preview .jb-dline-add').textContent, /const bonus = 2/);
+  await ui.key('Escape');
+  assert.equal(doc.querySelector('.jb-git-preview'), null);
+  const firstLine = () => [...doc.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find(row => row.textContent === '1');
+  await ui.menu(firstLine(), 'gitLine.next');
+  assert.equal(ui.editor().state.doc.lineAt(ui.editor().state.selection.main.head).number, 3);
+  const breakpoint = doc.querySelector('.jb-breakpoints .jb-breakpoint');
+  await act(async () => breakpoint.dispatchEvent(new ui.dom.window.MouseEvent('mousedown', { bubbles: true, button: 2 })));
+  assert.equal(doc.querySelector('.jb-breakpoint-enabled'), null);
+  await ui.menu(firstLine(), 'gitLine.copy');
+  assert.equal(doc.querySelector('[role=dialog] input').value, 'src/main.ts:1');
+  await ui.key('Escape');
+  await ui.menu(firstLine(), 'line.bookmark');
+  assert.ok(doc.querySelector('.jb-bookmark-gutter [title]'));
+  await ui.menu(firstLine(), 'line.wrap');
+  assert.ok(doc.querySelector('.cm-content.cm-lineWrapping'));
+  await ui.menu(firstLine(), 'gitLine.showBlame');
+  assert.equal(doc.querySelector('[data-uncommitted]').textContent, ui.t('gitLine.uncommitted'));
+  await act(async () => doc.querySelector('[data-uncommitted]').click());
+  assert.match(doc.querySelector('.jb-git-preview .jb-dline-del').textContent, /const n = 0/);
+  await ui.key('Escape');
+  await act(async () => doc.querySelector('.jb-blame-gutter [data-commit]').click());
+  assert.equal(requests.find(request => request.name === '/api/git.commit').params.get('hash'), hash);
+  await ui.click('lib.ts');
+  assert.deepEqual(marks(), []);
+  assert.equal(doc.querySelector('.jb-blame-gutter'), null);
+  await ui.click('main.ts');
+  assert.ok(doc.querySelector('.jb-bookmark-gutter [title]'));
+  await act(async () => marks()[0].click());
+  await ui.click('gitLine.restoreDraft');
+  assert.match(ui.editor().state.doc.toString(), /^const n = 0;\nconsole\.log\(n\);/);
+  assert.equal(requests.some(request => request.name === '/api/git.source.save'), false);
+});
+
+test('TypeScript keyword hover uses local examples and respects the token’s syntax', async context => {
+  const text = [
+    'import { original as alias } from "./data.js";',
+    'import type { Model } from "./model.js";',
+    'type Keys = keyof Model;',
+    'const config = { id: "a" } satisfies Model;',
+    'let value: unknown;',
+    'type Lookup = Model[string];',
+    'const obj = { keyof: 1 };',
+    'typeof obj;',
+  ].join('\n');
+  const requests = [];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.tree') return Response.json({ files: ['keywords.ts'] });
+    if (url.pathname === '/api/git.source') return Response.json({ path: 'keywords.ts', text, version: 'source-v1' });
+    if (url.pathname === '/api/git.hover') return Response.json({ hover: { documentation: 'Project property.' } });
+  }, requests));
+  await ui.click('keywords.ts');
+  const view = ui.editor(), doc = ui.dom.window.document;
+  view.coordsAtPos = () => ({ left: 10, right: 12, top: 5, bottom: 20 });
+  const hover = async (token, after = 0) => {
+    await ui.key('Escape');
+    const offset = text.indexOf(token, after);
+    assert.ok(offset >= 0);
+    view.posAtCoords = () => offset + 1;
+    await act(async () => {
+      view.contentDOM.querySelector('.cm-line').dispatchEvent(new ui.dom.window.MouseEvent('mousemove', { bubbles: true, clientX: 11, clientY: 10 }));
+      await new Promise(resolve => setTimeout(resolve, 350));
+    });
+    return doc.querySelector('.jb-symbol-hover');
+  };
+  for (const [token, summary] of [['type', 'typeOnly'], ['keyof', 'keyof'], ['satisfies', 'satisfies'], ['unknown', 'unknown'], ['string', 'string']]) {
+    const tip = await hover(token);
+    assert.equal(tip.querySelector('.jb-symbol-documentation').textContent, ui.t('files.hoverKeyword.' + summary));
+    assert.ok(tip.querySelector('.jb-symbol-examples pre').textContent.includes(token));
+    assert.match(tip.querySelector('a').href, /^https:\/\/www\.typescriptlang\.org\/docs\/handbook\//);
+  }
+  assert.equal(await hover('as'), null);
+  assert.equal(await hover('typeof'), null);
+  assert.equal(requests.filter(request => request.name === '/api/git.hover').length, 0);
+  const property = await hover('keyof', text.indexOf('const obj'));
+  assert.equal(property.querySelector('.jb-symbol-documentation').textContent, 'Project property.');
+  assert.equal(property.querySelector('a'), null);
 });
 
 test('Go, Java, Python, JavaScript and TypeScript share the read-only reader with syntax highlighting', async context => {
@@ -1781,6 +2030,74 @@ test('inline values inspect the selected caller frame and their types navigate f
  const query=requests.find(row=>row.kind==='type');
  assert.deepEqual([query.path,query.version,query.line,query.character],['src/main.ts','inline-v1','0','22']);
  assert.equal(ui.container.querySelector('.jb-editor-title .jb-diffpath').textContent,'src/lib.ts');
+});
+
+test('the TypeScript relationship panel opens an interface and jumps to its factory implementation', async context => {
+  const adapter = 'adapter.ts', implementation = 'provider.ts', transport = 'transport.ts', driver = 'driver.ts', other = 'other.ts', fixture = 'tests/adapter.spec.ts';
+  const docs = {
+    [adapter]: 'export interface ModelAdapter { encode(): string; }\n',
+    [implementation]: 'export function createAdapter(): ModelAdapter { return { encode: () => "" }; }\n',
+    [transport]: 'export interface Transport { send(): string; }\n',
+    [driver]: 'export class Driver implements Transport { send() { return ""; } }\n',
+    [other]: 'export function createOtherAdapter(): ModelAdapter { return { encode: () => "" }; }\n',
+    [fixture]: 'export const fixtureAdapter: ModelAdapter = { encode: () => "" };\n',
+  };
+  const node = (path, name, kind) => ({ id: path, path, name, qualified: name, kind, line: 0, endLine: 0, character: docs[path].indexOf(name),
+    version: 'test-v1', fields: [], methods: [], abstractMethods: [], overrides: [], unresolved: [] });
+  const requests = [];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.tree') return Response.json({ files: [adapter, implementation] });
+    if (url.pathname === '/api/git.source') {
+      const path = url.searchParams.get('path');
+      return Response.json({ path, text: docs[path], version: 'test-v1' });
+    }
+    if (url.pathname === '/api/git.classes.typescript') {
+      const includeTestsAndExamples = url.searchParams.get('includeTestsAndExamples') === '1';
+      return Response.json({ language: 'typescript', includeTestsAndExamples,
+        nodes: [node(adapter, 'ModelAdapter', 'interface'), node(implementation, 'createAdapter', 'factoryImplementation'), node(transport, 'Transport', 'interface'), node(driver, 'Driver', 'class'),
+          node(other, 'createOtherAdapter', 'factoryImplementation'),
+          ...(includeTestsAndExamples ? [node(fixture, 'fixtureAdapter', 'objectImplementation')] : [])],
+        edges: [{ from: implementation, to: adapter, kind: 'implements' }, { from: implementation, to: transport, kind: 'dependency', parameters: ['transport'] }, { from: driver, to: transport, kind: 'implements' },
+          { from: other, to: adapter, kind: 'implements' },
+          ...(includeTestsAndExamples ? [{ from: fixture, to: adapter, kind: 'implements' }] : [])], skipped: [] });
+    }
+  }, requests));
+  await ui.click(adapter);
+  await ui.click('classes.title');
+  const pane = ui.container.querySelector('.jb-class-window');
+  assert.equal(pane.querySelector('header strong').textContent, ui.t('classes.languageTitle', { language: 'TypeScript' }));
+  assert.equal(pane.querySelector('[data-kind=interface] .jb-class-name').textContent, 'ModelAdapter');
+  assert.equal(pane.querySelector('[data-implements=true] title').textContent, ui.t('classes.implements'));
+  assert.equal(pane.querySelector('[data-dependency=true] title').textContent, ui.t('classes.dependency') + ' · transport');
+  assert.ok([...pane.querySelectorAll('.jb-class-name')].some(button => button.textContent === 'Driver'));
+  assert.equal(pane.querySelector('[data-kind=objectImplementation]'), null);
+  const scope = pane.querySelector('input[type=checkbox]');
+  await act(async () => scope.click());
+  assert.equal(pane.querySelector('[data-kind=objectImplementation] .jb-class-name').textContent, 'fixtureAdapter');
+  await act(async () => scope.click());
+  assert.equal(pane.querySelector('[data-kind=objectImplementation]'), null);
+  await ui.click('classes.tree');
+  const tree = pane.querySelector('[role=tree]');
+  const row = name => tree.querySelector('[role=treeitem][aria-label="' + name + '"]');
+  await act(async () => row('Transport').querySelector('button').click());
+  assert.equal(row('Transport').getAttribute('aria-expanded'), 'false');
+  assert.equal(row('Driver'), null);
+  assert.ok(row('ModelAdapter'), 'the parent interface remains visible');
+  assert.ok(row('createAdapter'), 'the parent of the collapsed node remains visible');
+  assert.ok(row('createOtherAdapter'), 'a sibling branch remains visible');
+  const press = key => act(async () => tree.dispatchEvent(new ui.dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await press('ArrowRight');
+  assert.ok(row('Driver'), 'the keyboard reopens the same branch');
+  await press('ArrowDown');
+  assert.equal(row('Driver').getAttribute('aria-selected'), 'true');
+  assert.ok(row('createOtherAdapter'), 'moving selection keeps the tree scope');
+  assert.equal(requests.filter(request => request.name === '/api/git.classes.typescript').length, 3);
+  await ui.click('classes.graph');
+  const factory = pane.querySelector('[data-kind=factoryImplementation] .jb-class-name');
+  await act(async () => factory.click());
+  assert.equal(ui.editor().state.doc.toString(), docs[implementation]);
+  assert.equal(pane.querySelector('[data-selected=true] .jb-class-name').textContent, 'createAdapter');
+  assert.equal(requests.find(request => request.name === '/api/git.classes.typescript').params.get('path'), adapter);
 });
 
 test('Python class window displays declarations, navigates methods without an LSP and preserves its window when source changes', async context => {

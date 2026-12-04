@@ -2,6 +2,8 @@ import { createClassGraphUI } from './class-graph-client.js';
 import { createTerminalDock } from './terminal-client.js';
 import { createDebugUI } from './debug-client.js';
 import { createSourceEditor, highlightSourceLines } from './source-editor.js';
+import { javascriptReference } from './javascript-reference.js';
+import { typescriptKeywordReference } from './typescript-reference.js';
 import { createMarkdownReader } from './markdown-reader.js';
 import { createEditorSplit } from './editor-split.js';
 import { createPaneLayout } from './pane-layout.js';
@@ -104,11 +106,17 @@ window.__ModuleLoader__.load({
       "classes.factory": "Factory return association", "classes.factoryHint": "Annotated factory returns · Not a protocol compatibility check",
       "classes.evidence": "Factory return evidence", "classes.fit": "Fit diagram to pane",
       "classes.languageTitle": "{language} class relationships", "classes.beta": "Beta", "classes.betaHint": "Python class analysis is in Beta.",
-      "classes.unsupportedFile": "This is a {language} file. Class relationships currently support Python (.py/.pyi) only, in Beta.",
-      "classes.unsupportedProject": "This project uses {language}. Class relationships currently support Python only, in Beta.",
-      "classes.mixedUnsupported": "Multiple project languages detected. Select a Python file to use class relationships (Beta).",
-      "classes.externalUnsupported": "Library source previews are readable, but library class analysis is not supported. Select a workspace Python file (Beta).",
-      "classes.choosePython": "Select a Python file or open a Python project to use class relationships (Beta).", "classes.detecting": "Identifying project file types…",
+      "classes.betaHintTypeScript": "TypeScript relationship analysis is in Beta.",
+      "classes.hintTypeScript": "Click an implementation to open source. Press Enter or F4 on a selected node.",
+      "classes.includeTestsAndExamples": "Include tests and examples",
+      "classes.interface": "Interface", "classes.implements": "Implements", "classes.factoryImplementation": "Factory implementation", "classes.objectImplementation": "Object implementation",
+      "classes.dependency": "Dependency",
+      "classes.reload": "Reload Workbench to enable TypeScript relationships",
+      "classes.unsupportedFile": "This is a {language} file. Open a Python or TypeScript file to view class relationships.",
+      "classes.unsupportedProject": "This project uses {language}. Select a Python or TypeScript file to view class relationships.",
+      "classes.mixedUnsupported": "Select a Python or TypeScript file in this project to view its class relationships.",
+      "classes.externalUnsupported": "Select a workspace Python or TypeScript file to view class relationships.",
+      "classes.chooseSource": "Open a Python or TypeScript file to view class relationships.", "classes.detecting": "Identifying project file types…",
       "classes.language.python": "Python", "classes.language.javascript": "JavaScript", "classes.language.typescript": "TypeScript", "classes.language.javascript-typescript": "JavaScript / TypeScript", "classes.language.go": "Go", "classes.language.java": "Java", "classes.language.rust": "Rust", "classes.language.c": "C", "classes.language.cpp": "C++", "classes.language.markdown": "Markdown", "classes.language.json": "JSON", "classes.language.yaml": "YAML", "classes.language.other": "Other",
       "classes.view": "Relationship view", "classes.tree": "Hierarchy", "classes.graph": "Diagram",
       "classes.treeHint": "←/→ to collapse/expand · Double-click or Enter/F4 to open source",
@@ -119,7 +127,7 @@ window.__ModuleLoader__.load({
       "classes.right": "Right",
       "classes.bottom": "Bottom",
       "classes.close": "Close class relationships",
-      "classes.search": "Find a class",
+      "classes.search": "Find a declaration",
       "classes.refresh": "Refresh",
       "classes.all": "All classes",
       "classes.zoomOut": "Zoom out",
@@ -129,6 +137,7 @@ window.__ModuleLoader__.load({
       "classes.limited": "Partial graph: scan or display limit reached. Narrow the project or increase the scan limits.",
       "classes.skipped": "Skipped {n} files",
       "classes.empty": "No Python class declarations found.",
+      "classes.emptyTypeScript": "No TypeScript classes or interfaces found in this project.",
       "classes.class": "Class",
       "classes.abc": "ABC base",
       "classes.abstract": "Abstract methods",
@@ -238,7 +247,61 @@ window.__ModuleLoader__.load({
       'files.empty': 'No files match the filter.',
       'files.source': 'Source', 'files.diff': 'Diff',
       'files.back': 'Back', 'files.forward': 'Forward',
+      'files.implementation': 'Go to implementation', 'files.implementationResults': 'Choose an implementation', 'files.noImplementation': 'No implementation found here.',
       'files.hint': '⌘/Ctrl+click or F12: definition · Right-click: more actions',
+      'files.hoverLoading': 'Loading symbol documentation…',
+      'files.hoverFailed': 'Could not load symbol documentation',
+      'files.hoverReload': 'Reload Workbench to enable symbol documentation.',
+      'files.hoverChanged': 'The file changed on disk. Reopen it to view symbol documentation.',
+      'files.hoverExample': 'Example',
+      'gitLine.added': 'Added lines', 'gitLine.modified': 'Modified lines', 'gitLine.deleted': 'Deleted lines',
+      'gitLine.preview': 'Preview change', 'gitLine.previous': 'Previous change', 'gitLine.next': 'Next change',
+      'gitLine.previewTitle': '{kind} near line {line}', 'gitLine.copy': 'Copy file path with line number',
+      'gitLine.fileDiff': 'Open file diff', 'gitLine.close': 'Close change preview',
+      'gitLine.truncated': 'Open the file diff to see the entire change.',
+      'gitLine.failed': 'Git line changes are unavailable', 'gitLine.stale': 'Refresh the workspace to update Git line changes',
+      'gitLine.showBlame': 'Show Git blame', 'gitLine.hideBlame': 'Hide Git blame', 'gitLine.blameFailed': 'Could not load Git blame',
+      'gitLine.blameLoading': 'Loading Git blame…', 'gitLine.uncommitted': 'Uncommitted', 'gitLine.showCommit': 'View commit in history',
+      'gitLine.copyBefore': 'Copy previous code', 'gitLine.copiedBefore': 'Copied previous code', 'gitLine.restoreDraft': 'Restore in editor draft',
+      'line.bookmark': 'Add bookmark', 'line.unbookmark': 'Remove bookmark', 'line.nextBookmark': 'Next bookmark', 'line.bookmarked': 'Bookmarked line',
+      'line.wrap': 'Enable soft wrap', 'line.unwrap': 'Disable soft wrap',
+      'files.hoverMdn': 'Read more on MDN',
+      'files.hoverMdnLocale': 'en-US',
+      'files.hoverHandbook': 'Read the TypeScript handbook',
+      'files.hoverKeyword.interface': 'Declares a named object type. Interfaces can extend other object types and merge with declarations of the same name in the same scope.',
+      'files.hoverKeyword.type': 'Names a type expression, such as an object type, a union, or a function type.',
+      'files.hoverKeyword.typeOnly': 'Imports or exports a type for type checking. The compiler removes the type-only import or export from JavaScript output.',
+      'files.hoverKeyword.keyof': 'Produces the union of the allowed property keys of a type.',
+      'files.hoverKeyword.typeof': 'In a type position, obtains the static type of a value. Use it to reuse the inferred type of a variable or property.',
+      'files.hoverKeyword.extends': 'Constrains a type parameter, tests assignability in a conditional type, or inherits from a base class or interface.',
+      'files.hoverKeyword.infer': 'Introduces a type variable in the extends clause of a conditional type. Read the inferred type in the true branch.',
+      'files.hoverKeyword.implements': 'Checks that the instance side of a class satisfies an interface or object type.',
+      'files.hoverKeyword.readonly': 'Prevents assignment through a property or array type during type checking. The modifier does not freeze the value at runtime.',
+      'files.hoverKeyword.as': 'Asserts an expression’s type for the compiler. The assertion performs no runtime conversion or validation.',
+      'files.hoverKeyword.satisfies': 'Checks whether an expression is assignable to a type while retaining the expression’s inferred type.',
+      'files.hoverKeyword.unknown': 'Accepts any value. Narrow or validate it before accessing properties or operations specific to a type.',
+      'files.hoverKeyword.never': 'Represents a type with no possible values. It describes functions that cannot return and unreachable branches.',
+      'files.hoverKeyword.any': 'Disables most type checking for the value. Use unknown when callers should verify its type before use.',
+      'files.hoverKeyword.void': 'Marks a function whose result callers should ignore.',
+      'files.hoverKeyword.string': 'The primitive type for text values.',
+      'files.hoverKeyword.number': 'The primitive type for JavaScript numbers, including integers and fractions.',
+      'files.hoverKeyword.boolean': 'The primitive type for true and false.',
+      'files.hoverKeyword.enum': 'Declares named constants. An ordinary enum also emits a runtime object.',
+      'files.hoverKeyword.declare': 'Tells the compiler about a declaration supplied by another file or the runtime. The declaration emits no implementation.',
+      'files.hoverKeyword.abstract': 'Declares a class that cannot be constructed directly, or a member that a concrete subclass must implement.',
+      'files.hoverKeyword.public': 'Allows access to a class member from outside the class. This is the default.',
+      'files.hoverKeyword.protected': 'Restricts access to a class member to the declaring class and its subclasses during type checking.',
+      'files.hoverKeyword.private': 'Restricts access to a class member to the declaring class during type checking. Use a #name field for runtime privacy.',
+      'files.hoverBuiltin.Promise': 'Promise<T> represents an asynchronous operation. Use await to get its result of type T and try/catch to handle rejection. Use then() and catch() to chain handlers.',
+      'files.hoverBuiltin.PromiseConstructor.all': 'Waits for all inputs and returns their results in input order. It rejects as soon as an input rejects.',
+      'files.hoverBuiltin.PromiseConstructor.allSettled': 'Waits for every input to settle. Each result records whether the input fulfilled or rejected, along with its value or reason.',
+      'files.hoverBuiltin.Promise.then': 'Runs a handler when the promise settles and returns a new promise. The handler’s return value becomes the next result. Throwing an error rejects the next promise.',
+      'files.hoverBuiltin.Promise.catch': 'Handles a rejection and returns a new promise. Return a fallback value to recover, or throw to pass the error on.',
+      'files.hoverBuiltin.Array': 'An ordered collection with zero-based indexing. Use map() to transform its elements, filter() to keep matches, and slice() to copy a range.',
+      'files.hoverBuiltin.Map': 'Stores key–value pairs in insertion order. Keys can be values of any type. Use set(), get(), and has() to update and look up entries.',
+      'files.hoverBuiltin.Set': 'Stores unique values in insertion order. Use add() to insert a value and has() to check whether it is present.',
+      'files.hoverBuiltin.JSON': 'Use JSON.stringify() to serialize a value as JSON text and JSON.parse() to read JSON text as a JavaScript value.',
+      'files.standardLibrary': 'TypeScript standard library',
       'files.definition': 'Go to definition',
       'files.goLine': 'Go to line/column',
       'files.fold': 'Fold code', 'files.unfold': 'Unfold code', 'files.foldedCode': 'Folded code',
@@ -377,11 +440,17 @@ window.__ModuleLoader__.load({
       "classes.factory": "工厂返回关联", "classes.factoryHint": "依据工厂返回注解关联 · 不代表已通过协议兼容性检查",
       "classes.evidence": "工厂返回关联依据", "classes.fit": "适应面板",
       "classes.languageTitle": "{language} 类关系", "classes.beta": "Beta", "classes.betaHint": "Python 类关系分析目前为 Beta。",
-      "classes.unsupportedFile": "当前为 {language} 文件，类关系暂不支持此类型。目前仅支持 Python（.py／.pyi），处于 Beta 阶段。",
-      "classes.unsupportedProject": "当前项目识别为 {language}，类关系暂未支持。目前仅支持 Python，处于 Beta 阶段。",
-      "classes.mixedUnsupported": "检测到多语言项目，请选择 Python 文件查看类关系（Beta）。",
-      "classes.externalUnsupported": "库源码可以阅读，暂不支持库文件的类关系分析。请选择工作区内的 Python 文件（Beta）。",
-      "classes.choosePython": "请选择 Python 文件或打开 Python 项目，以查看类关系（Beta）。", "classes.detecting": "正在识别项目文件类型…",
+      "classes.betaHintTypeScript": "TypeScript 关系分析目前为 Beta。",
+      "classes.hintTypeScript": "点击实现可跳到源码，选中节点后也可按 Enter 或 F4。",
+      "classes.includeTestsAndExamples": "包含测试和示例",
+      "classes.interface": "接口", "classes.implements": "实现", "classes.factoryImplementation": "工厂实现", "classes.objectImplementation": "对象实现",
+      "classes.dependency": "依赖",
+      "classes.reload": "请重新加载开发工作台以查看 TypeScript 类关系",
+      "classes.unsupportedFile": "当前为 {language} 文件。打开 Python 或 TypeScript 文件可查看类关系。",
+      "classes.unsupportedProject": "当前项目使用 {language}。请选择 Python 或 TypeScript 文件查看类关系。",
+      "classes.mixedUnsupported": "请选择项目内的 Python 或 TypeScript 文件查看类关系。",
+      "classes.externalUnsupported": "请选择工作区内的 Python 或 TypeScript 文件查看类关系。",
+      "classes.chooseSource": "打开 Python 或 TypeScript 文件可查看类关系。", "classes.detecting": "正在识别项目文件类型…",
       "classes.language.python": "Python", "classes.language.javascript": "JavaScript", "classes.language.typescript": "TypeScript", "classes.language.javascript-typescript": "JavaScript / TypeScript", "classes.language.go": "Go", "classes.language.java": "Java", "classes.language.rust": "Rust", "classes.language.c": "C", "classes.language.cpp": "C++", "classes.language.markdown": "Markdown", "classes.language.json": "JSON", "classes.language.yaml": "YAML", "classes.language.other": "其他",
       "classes.view": "关系展示方式", "classes.tree": "层级树", "classes.graph": "关系图",
       "classes.treeHint": "←/→ 折叠展开 · 双击或 Enter/F4 阅读源码",
@@ -392,7 +461,7 @@ window.__ModuleLoader__.load({
       "classes.right": "右侧",
       "classes.bottom": "底部",
       "classes.close": "关闭类关系图",
-      "classes.search": "查找类",
+      "classes.search": "查找声明",
       "classes.refresh": "刷新",
       "classes.all": "全部类",
       "classes.zoomOut": "缩小",
@@ -402,6 +471,7 @@ window.__ModuleLoader__.load({
       "classes.limited": "当前为部分关系图：已达到扫描或显示上限，可缩小项目范围或调整扫描配置。",
       "classes.skipped": "已跳过 {n} 个文件",
       "classes.empty": "未找到 Python 类声明。",
+      "classes.emptyTypeScript": "当前项目中未找到 TypeScript 类或接口。",
       "classes.class": "类",
       "classes.abc": "ABC 基类",
       "classes.abstract": "抽象方法",
@@ -511,7 +581,61 @@ window.__ModuleLoader__.load({
       'files.empty': '没有匹配的文件。',
       'files.source': '源码', 'files.diff': '差异',
       'files.back': '后退', 'files.forward': '前进',
+      'files.implementation': '跳转到实现', 'files.implementationResults': '选择一个实现', 'files.noImplementation': '这里没有找到实现。',
       'files.hint': '⌘/Ctrl＋点击或 F12 跳到定义；右键查看更多操作',
+      'files.hoverLoading': '正在读取符号文档…',
+      'files.hoverFailed': '无法读取符号文档',
+      'files.hoverReload': '请重新加载开发工作台以查看符号文档',
+      'files.hoverChanged': '文件已在磁盘上变更，请重新打开后查看符号文档',
+      'files.hoverExample': '用法示例',
+      'gitLine.added': '新增行', 'gitLine.modified': '修改行', 'gitLine.deleted': '删除行',
+      'gitLine.preview': '查看此处差异', 'gitLine.previous': '上一个变更', 'gitLine.next': '下一个变更',
+      'gitLine.previewTitle': '第 {line} 行附近的{kind}', 'gitLine.copy': '复制文件路径和行号',
+      'gitLine.fileDiff': '打开文件差异', 'gitLine.close': '关闭变更预览',
+      'gitLine.truncated': '打开文件差异可查看完整变更。',
+      'gitLine.failed': '无法标记 Git 变更', 'gitLine.stale': '请刷新工作区以更新 Git 变更标记',
+      'gitLine.showBlame': '显示 Git 逐行归属', 'gitLine.hideBlame': '隐藏 Git 逐行归属', 'gitLine.blameFailed': '无法加载 Git 逐行归属',
+      'gitLine.blameLoading': '正在加载 Git 逐行归属…', 'gitLine.uncommitted': '未提交', 'gitLine.showCommit': '在历史中查看提交',
+      'gitLine.copyBefore': '复制修改前代码', 'gitLine.copiedBefore': '已复制修改前代码', 'gitLine.restoreDraft': '在编辑草稿中还原',
+      'line.bookmark': '添加书签', 'line.unbookmark': '移除书签', 'line.nextBookmark': '下一个书签', 'line.bookmarked': '已添加书签',
+      'line.wrap': '开启自动换行', 'line.unwrap': '关闭自动换行',
+      'files.hoverMdn': '查看 MDN 中文文档',
+      'files.hoverMdnLocale': 'zh-CN',
+      'files.hoverHandbook': '查看 TypeScript 官方手册',
+      'files.hoverKeyword.interface': '声明具名的对象类型。接口可以继承其他对象类型，同一作用域内的同名接口也可以合并。',
+      'files.hoverKeyword.type': '为类型表达式命名，例如对象类型、联合类型或函数类型。',
+      'files.hoverKeyword.typeOnly': '只导入或导出类型，供编译器检查。编译后的 JavaScript 会移除这类导入或导出。',
+      'files.hoverKeyword.keyof': '取得类型允许的属性键，组成联合类型。',
+      'files.hoverKeyword.typeof': '在类型位置取得某个值的静态类型，可复用变量或属性的推断类型。',
+      'files.hoverKeyword.extends': '可限制泛型参数、在条件类型中判断能否赋值，或在类和接口声明中表示继承。',
+      'files.hoverKeyword.infer': '在条件类型的 extends 部分引入类型变量，匹配成功时可在真分支使用推断出的类型。',
+      'files.hoverKeyword.implements': '检查类的实例是否满足接口或对象类型的要求。',
+      'files.hoverKeyword.readonly': '在类型检查时禁止通过该类型修改属性或数组元素。运行时的值仍可变动。',
+      'files.hoverKeyword.as': '向编译器断言表达式的类型。运行时不会转换或验证这个值。',
+      'files.hoverKeyword.satisfies': '检查表达式能否赋给目标类型，同时保留表达式自身的推断类型。',
+      'files.hoverKeyword.unknown': '可以接收任意值。访问特定类型的属性或调用方法前，先检查或缩小类型。',
+      'files.hoverKeyword.never': '表示没有可能值的类型，常用于描述不会返回的函数或无法到达的分支。',
+      'files.hoverKeyword.any': '跳过对该值的大部分类型检查。需要先确认类型再操作时，可使用 unknown。',
+      'files.hoverKeyword.void': '标记调用方应忽略函数的返回结果。',
+      'files.hoverKeyword.string': '表示文本值的原始类型。',
+      'files.hoverKeyword.number': '表示 JavaScript 数值的原始类型，包括整数和小数。',
+      'files.hoverKeyword.boolean': '表示 true 和 false 的原始类型。',
+      'files.hoverKeyword.enum': '声明一组具名常量。普通枚举还会生成运行时对象。',
+      'files.hoverKeyword.declare': '告诉编译器某个声明由其他文件或运行环境提供，声明本身不生成实现。',
+      'files.hoverKeyword.abstract': '声明不能直接实例化的类，或要求具体子类实现的成员。',
+      'files.hoverKeyword.public': '允许从类外访问成员。这是默认的可见性。',
+      'files.hoverKeyword.protected': '类型检查时，只有声明该成员的类及其子类可以访问它。',
+      'files.hoverKeyword.private': '类型检查时，只有声明该成员的类可以访问它。需要运行时私有性时，可使用 #name 字段。',
+      'files.hoverBuiltin.Promise': 'Promise<T> 表示异步操作。用 await 取得 T 类型的结果，用 try/catch 处理拒绝，也可以用 then() 和 catch() 链式处理。',
+      'files.hoverBuiltin.PromiseConstructor.all': '等待所有输入完成，按输入顺序返回结果。只要有一个输入被拒绝，返回的 Promise 就会立即被拒绝。',
+      'files.hoverBuiltin.PromiseConstructor.allSettled': '等待所有输入完成，无论成功还是失败。每个结果记录状态以及成功值或失败原因。',
+      'files.hoverBuiltin.Promise.then': '在 Promise 完成后调用对应的处理函数，并返回新的 Promise。处理函数的返回值成为下一步的结果，抛出异常则会使新的 Promise 被拒绝。',
+      'files.hoverBuiltin.Promise.catch': '处理 Promise 的拒绝，并返回新的 Promise。可以返回备用值恢复执行，也可以抛出异常继续传递错误。',
+      'files.hoverBuiltin.Array': '从下标 0 开始的有序集合。用 map() 转换元素，用 filter() 筛选元素，用 slice() 复制指定范围。',
+      'files.hoverBuiltin.Map': '按插入顺序保存键值对，键支持任意类型。用 set() 设置、get() 读取、has() 检查键是否存在。',
+      'files.hoverBuiltin.Set': '按插入顺序保存不重复的值。用 add() 添加值，用 has() 检查值是否存在。',
+      'files.hoverBuiltin.JSON': '用 JSON.stringify() 把值序列化成 JSON 文本，用 JSON.parse() 把 JSON 文本解析成 JavaScript 值。',
+      'files.standardLibrary': 'TypeScript 标准库',
       'files.definition': '跳转到定义',
       'files.goLine': '跳转到行／列',
       'files.fold': '折叠代码', 'files.unfold': '展开代码', 'files.foldedCode': '已折叠的代码',
@@ -667,6 +791,7 @@ window.__ModuleLoader__.load({
 .jb-filebutton{box-sizing:border-box;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
 .jb-filebutton:focus-visible{outline:2px solid ${C.accent};outline-offset:-2px}
 .jb-editor-title{display:flex;align-items:center;gap:8px;padding:6px 12px;background:${C.gutter};border-bottom:1px solid ${C.border};flex:none;min-height:24px}
+.jb-source-history{display:flex;gap:3px;margin-inline-start:auto;flex-shrink:0}
 .jb-source-tabs{display:flex;flex:none;min-height:32px;max-width:100%;overflow-x:auto;background:${C.gutter};border-bottom:1px solid ${C.border}}
 .jb-source-tabs:empty{display:none}
 .jb-source-tab{display:flex;flex:none;align-items:center;max-width:260px;border-right:1px solid ${C.border};border-bottom:2px solid transparent}
@@ -805,13 +930,41 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment:is(.jb-markdown-heading,.jb-markdown-strong){font-weight:500}
 .jb-root :is(.jb-document,.jb-diffbody) .jb-syntax-comment.jb-markdown-emphasis{font-style:italic}
 .jb-editor-status{flex:none;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;padding:2px 10px;border-top:1px solid ${C.border};font-size:12px;color:${C.text}}
+.jb-git-gutter{width:8px}
+.jb-git-gutter .cm-gutterElement{position:relative}
+.jb-git-marks,.jb-git-mark{position:absolute;inset:0;display:block}
+.jb-git-mark{cursor:pointer}
+.jb-git-mark::before{content:'';position:absolute;inset:0 0 0 4px;background:${C.added}}
+.jb-git-mark[data-kind=modified]::before{background:${C.modified}}
+.jb-git-mark[data-kind=deleted]{inset:0 0 auto;height:7px}
+.jb-git-mark[data-kind=deleted][data-edge=after]{inset:auto 0 0}
+.jb-git-mark[data-kind=deleted]::before{left:0;background:${C.deleted};clip-path:polygon(0 0,100% 50%,0 100%)}
+.jb-blame-gutter{width:clamp(76px,26cqw,140px);border-right:1px solid ${C.border};font-size:11px}
+.jb-blame-gutter .cm-gutterElement{overflow:hidden}
+.jb-blame-gutter span{display:block;height:100%;padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${C.textDim}}
+.jb-blame-gutter [data-commit]{cursor:pointer;color:${C.text};background:color-mix(in srgb,${C.modified} 11%,${C.gutter})}
+.jb-blame-gutter [data-uncommitted]{cursor:pointer}
+.jb-blame-gutter [data-shade="1"]{background:color-mix(in srgb,${C.modified} 17%,${C.gutter})}
+.jb-blame-gutter [data-shade="2"]{background:color-mix(in srgb,${C.modified} 23%,${C.gutter})}
+.jb-bookmark-gutter{width:11px;color:${C.accent};font-size:9px;text-align:center}
 .jb-editor-popup{box-sizing:border-box;position:fixed;z-index:10000;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:${C.toolbar};border:0;border-radius:5px;padding:4px;box-shadow:var(--dsw-elevation-panel);color:${C.text};font:13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .jb-editor-popup [role=menuitem]{display:flex;width:100%;justify-content:space-between;gap:18px;box-sizing:border-box;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;text-align:left;padding:5px 8px;cursor:default}
 .jb-editor-popup [role=menuitem]:focus-visible{outline:none;background:${C.selection}}
 .jb-editor-popup [role=menuitem]:disabled{opacity:.45}
 .jb-editor-popup kbd{font:inherit;white-space:nowrap;color:inherit}
+.jb-definition-menu{overflow-x:hidden}
+.jb-definition-menu [role=menuitem]>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-tooltip-hover:has(>.jb-debug-hover){background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:5px;overflow:hidden;z-index:10000}
 .jb-debug-hover{width:max-content;min-width:min(240px,calc(100vw - 24px));max-width:min(460px,calc(100vw - 24px));font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:text}
+.cm-tooltip-hover:has(>.jb-symbol-hover){background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:5px;z-index:10000}
+.jb-symbol-hover{box-sizing:border-box;width:max-content;max-width:min(460px,calc(100vw - 24px));max-height:min(320px,60vh);overflow:auto;padding:8px 10px;font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+.jb-symbol-hover pre{margin:0;color:${C.code};font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap}
+.jb-symbol-hover pre+.jb-symbol-documentation{border-top:1px solid ${C.border};margin-top:6px;padding-top:6px}
+.jb-symbol-examples{margin-top:8px}
+.jb-symbol-example-label{margin-bottom:4px;font-weight:500}
+.jb-symbol-examples pre{padding:6px 8px;margin:4px 0;background:${C.bg};border-radius:4px}
+.jb-symbol-hover a{display:inline-block;margin-top:6px;color:${C.accent};text-decoration:underline}
+${Object.entries(C.syntax).map(([role,color]) => '.jb-symbol-hover .jb-syntax-' + role + '{color:' + color + '}').join('\n')}
 .jb-debug-hover-body{padding:8px 10px;max-height:min(400px,60vh);overflow:auto;box-sizing:border-box}
 .jb-debug-hover-frame{color:${C.textDim};font-size:11px;border-bottom:1px solid ${C.border};padding-bottom:5px;margin-bottom:5px;overflow-wrap:anywhere}
 .jb-debug-hover .jb-variable-row{flex-wrap:wrap;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -836,7 +989,8 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-class-tree-seat{display:flex;flex:1;min-height:0;min-width:0;flex-direction:column;overflow:hidden}.jb-class-tree{flex:1;min-height:0;overflow:auto;outline:none;padding:4px 0}.jb-class-tree-row{display:flex;align-items:center;gap:5px;box-sizing:border-box;min-height:25px;padding-right:8px;white-space:nowrap;cursor:default;font:12px/24px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.jb-class-tree-row:hover{background:${C.hover}}.jb-class-tree-row[data-active=true]{background:${C.selection}}.jb-class-tree:focus-visible [data-active=true]{box-shadow:inset 2px 0 ${C.accent}}
 .jb-class-window .jb-class-tree-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:22px;padding:0;border:0;background:transparent;color:${C.textDim};font:12px/1 inherit}.jb-class-tree-symbol{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;font-size:10px;line-height:15px;border-radius:50%;color:${C.modified};background:color-mix(in srgb,${C.modified} 14%,${C.panel})}.jb-class-tree-row[data-kind=protocol] .jb-class-tree-symbol{color:${C.added};background:color-mix(in srgb,${C.added} 14%,${C.panel})}.jb-class-tree-row[data-kind=method] .jb-class-tree-symbol{background:transparent;border-radius:0}.jb-class-tree-row[data-kind=unresolved]{color:${C.textDim}}
 .jb-class-tree-name{overflow:hidden;text-overflow:ellipsis;min-width:0}.jb-class-tree-badge{flex:none;font:10px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:${C.textDim};padding:0 3px;border:1px solid ${C.border};border-radius:3px}.jb-class-tree-path{margin-left:auto;max-width:30%;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:${C.textDim}}@container class-pane (max-width:340px){.jb-class-tree-path{display:none}}
-.jb-class-window input{width:0;min-width:80px;flex:1}.jb-class-controls button{flex:none;padding:3px 5px}.jb-class-controls button[aria-pressed=true]{color:${C.accent};border-color:${C.accent}}.jb-class-controls svg{display:block}.jb-class-hint{padding:4px 8px;color:${C.textDim};font-size:11px;overflow-wrap:anywhere}.jb-class-hint[role=alert]{color:${C.text}}
+.jb-class-window input[type=search]{width:0;min-width:80px;flex:1}.jb-class-controls button{flex:none;padding:3px 5px}.jb-class-controls button[aria-pressed=true]{color:${C.accent};border-color:${C.accent}}.jb-class-controls svg{display:block}.jb-class-hint{padding:4px 8px;color:${C.textDim};font-size:11px;overflow-wrap:anywhere}.jb-class-hint[role=alert]{color:${C.text}}
+.jb-class-scope{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:11px;color:${C.text}}.jb-class-scope input{margin:0;accent-color:${C.accent}}
 .jb-class-info{flex:0 1 auto;min-height:0;max-height:30%;overflow:auto;border-bottom:1px solid ${C.border}}
 @container class-pane (max-height:240px){.jb-class-info{display:none}}
 .jb-class-results{display:flex;flex:none;flex-direction:column;max-height:20%;overflow:auto}.jb-class-results button{text-align:left}
@@ -852,8 +1006,11 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-class-unresolved{padding:2px 6px;font-size:10px;color:${C.textDim};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .jb-class-links{stroke:${C.modified};stroke-linejoin:round;stroke-linecap:round}.jb-class-links .jb-class-arrow{fill:${C.panel}}.jb-class-links [data-protocol=true]{stroke:${C.added}}.jb-class-links [data-protocol=true] .jb-class-edge{stroke-dasharray:5 4}
 .jb-class-links [data-factory=true]{stroke:${C.textDim}}.jb-class-links [data-factory=true] .jb-class-edge{stroke-dasharray:2 4}.jb-class-links [data-factory=true] .jb-class-arrow{fill:none}
+.jb-class-links [data-implements=true]{stroke:${C.added}}.jb-class-links [data-implements=true] .jb-class-edge{stroke-dasharray:5 4}
+.jb-class-links [data-dependency=true]{stroke:${C.modified}}.jb-class-links [data-dependency=true] .jb-class-edge{stroke-dasharray:2 4}.jb-class-links [data-dependency=true] .jb-class-arrow{fill:none}
 .jb-class-links [data-field=true]{stroke:${C.modified}}.jb-class-links [data-field=true] .jb-class-edge{stroke-dasharray:6 4}.jb-class-links [data-field=true] .jb-class-arrow{fill:none}
 .jb-class-legend-field:before{content:"";display:inline-block;vertical-align:middle;width:18px;border-top:1.5px dashed ${C.modified};margin-right:5px}
+.jb-class-legend-dependency:before{content:"";display:inline-block;vertical-align:middle;width:18px;border-top:1.5px dotted ${C.modified};margin-right:5px}
 .jb-class-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:${C.textDim};padding:2px 10px 7px}.jb-class-legend-inherit:before,.jb-class-legend-protocol:before,.jb-class-legend-factory:before{content:"";display:inline-block;vertical-align:middle;width:18px;border-top:1.5px solid ${C.modified};margin-right:5px}.jb-class-legend-protocol:before{border-color:${C.added};border-top-style:dashed}.jb-class-legend-factory:before{border-color:${C.textDim};border-top-style:dotted}
 .jb-class-evidence{padding:0 10px 7px;font-size:11px;color:${C.textDim};flex:none}.jb-class-evidence>div{max-height:86px;overflow:auto;margin-top:4px}.jb-class-window .jb-class-evidence button{display:block;width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:transparent;padding:3px 0;color:${C.text};font-size:11px}
 
@@ -866,12 +1023,19 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-evaluate button{background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:3px;padding:4px 10px;font:inherit}.jb-evaluate button:disabled{opacity:.45}.jb-evaluate :focus-visible{outline:2px solid ${C.accent};outline-offset:2px}
 .jb-evaluate small{color:${C.textDim}}.jb-evaluate-result{border-top:1px solid ${C.border};padding-top:10px;overflow:auto;max-height:40vh}
 .jb-editor-popup-title{padding:4px 8px;font-weight:500;overflow-wrap:anywhere}
+.jb-git-inline-seat{position:sticky;left:0;width:100%;max-width:100cqw}
+.jb-git-preview{box-sizing:border-box;min-width:0;display:flex;flex-direction:column;background:${C.panel};border:1px solid ${C.border};border-left:2px solid ${C.accent};font:12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.jb-git-preview-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 8px}
+.jb-git-preview .jb-editor-popup-title,.jb-git-preview-actions{flex:none}
+.jb-git-preview .jb-diffbody{max-height:min(240px,36vh)}
+.jb-git-preview :is(.jb-dline-num,.jb-dline-num2){width:30px;padding-right:5px}
+.jb-git-preview .jb-dline-text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .jb-goto{width:320px;padding:10px;left:50%;top:25%;transform:translateX(-50%)}
 .jb-goto label{display:block;margin-bottom:6px}
-.jb-goto input,.jb-goto select{box-sizing:border-box;width:100%;padding:6px 8px;background:${C.bg};color:${C.text};border:1px solid ${C.accent};border-radius:3px;font:inherit}
+.jb-goto input,.jb-goto select,.jb-goto textarea{box-sizing:border-box;width:100%;padding:6px 8px;background:${C.bg};color:${C.text};border:1px solid ${C.accent};border-radius:3px;font:inherit}
 .jb-goto small{display:block;margin-top:6px;overflow-wrap:anywhere}
 @media(hover:hover){.jb-editor-popup [role=menuitem]:hover:not(:disabled){background:${C.selection}}}
-@media(pointer:coarse){.jb-goto input{font-size:16px}}
+@media(pointer:coarse){.jb-goto :is(input,textarea){font-size:16px}}
 .jb-changes{flex:1;min-width:0;display:flex}
 .jb-code-browser{position:relative;min-height:0;overflow:hidden}
 .jb-code-browser .jb-code-workspace[data-tree-only=true]>.jb-tree{width:100%;flex:1;max-height:none;border:0}
@@ -1190,6 +1354,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const sameYear = d.getFullYear() === now.getFullYear();
       return d.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
     }
+
+    const blameDate = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric' });
 
     function fmtDateTime(iso) {
       const d = new Date(iso);
@@ -1757,17 +1923,22 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       }, [close]);
     }
 
+    function placeEditorPopup(element, anchor) {
+      const rect = element.getBoundingClientRect();
+      element.style.left = Math.max(8, Math.min(anchor.x, window.innerWidth - rect.width - 8)) + 'px';
+      element.style.top = Math.max(8, Math.min(anchor.y, window.innerHeight - rect.height - 8)) + 'px';
+    }
+
     /** Keyboard-accessible context menu, portalled and clamped to the actual viewport. */
     function EditorMenu({ menu, onClose }) {
       const ref = useRef(null);
       usePopupDismiss(ref, onClose);
       useLayoutEffect(() => {
-        const element = ref.current; const rect = element.getBoundingClientRect();
-        element.style.left = Math.max(8, Math.min(menu.x, window.innerWidth - rect.width - 8)) + 'px';
-        element.style.top = Math.max(8, Math.min(menu.y, window.innerHeight - rect.height - 8)) + 'px';
+        const element = ref.current;
+        placeEditorPopup(element, menu);
         element.querySelector('[role=menuitem]:not(:disabled)')?.focus();
       }, [menu]);
-      return createPortal(h('div', { ref, className: 'jb-editor-popup', role: 'menu', 'aria-label': menu.label ?? menu.title,
+      return createPortal(h('div', { ref, className: menu.definitions ? 'jb-editor-popup jb-definition-menu' : 'jb-editor-popup', role: 'menu', 'aria-label': menu.label ?? menu.title,
         style: { left: menu.x, top: menu.y },
         onKeyDown: event => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -1778,8 +1949,47 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           items[next]?.focus();
         } },
         menu.title ? h('div', { className: 'jb-editor-popup-title' }, menu.title) : null,
-        menu.items.map(item => h('button', { key: item.id, type: 'button', role: 'menuitem', disabled: item.disabled,
+        menu.items.map(item => h('button', { key: item.id, type: 'button', role: 'menuitem', disabled: item.disabled, title: item.title,
           onClick: () => { onClose(); item.run(); } }, h('span', null, item.label), item.shortcut ? h('kbd', null, item.shortcut) : null))), document.body);
+    }
+
+    function GitChangePreview({ preview, path, t, onClose, onShowDiff, onPrev, onNext, onCopy, onRestore }) {
+      const ref = useRef(null);
+      useLayoutEffect(() => {
+        const { seat, scroller } = preview;
+        const gutter = scroller.querySelector('.cm-gutters');
+        const fit = () => {
+          const gutterWidth = gutter?.getBoundingClientRect().width ?? 0;
+          const width = Math.floor(scroller.clientWidth - gutterWidth);
+          if (width > 0) { seat.style.maxWidth = width + 'px'; seat.style.left = gutterWidth + 'px'; }
+        };
+        fit();
+        ref.current.scrollIntoView({ block: 'nearest' });
+        ref.current.focus({ preventScroll: true });
+        if (!window.ResizeObserver) return;
+        const observer = new window.ResizeObserver(fit);
+        observer.observe(scroller);
+        if (gutter) observer.observe(gutter);
+        return () => observer.disconnect();
+      }, [preview]);
+      const { change } = preview;
+      const title = t('gitLine.previewTitle', { line: String(change.line), kind: t('gitLine.' + change.kind) });
+      const lines = [
+        ...change.before.map((text, index) => ({ kind: 'del', text: '-' + text, old: change.oldStart + index, new: null })),
+        ...change.after.map((text, index) => ({ kind: 'add', text: '+' + text, old: null, new: change.newStart + index })),
+      ];
+      const action = (label, run, disabled = false) => h('button', { type: 'button', className: 'jb-tb-btn jb-edit-button', onClick: run, disabled }, t(label));
+      return createPortal(h('section', { ref, className: 'jb-git-preview', role: 'region', tabIndex: -1, 'aria-label': title,
+        onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); } } },
+        h('div', { className: 'jb-editor-popup-title' }, title),
+        h('div', { className: 'jb-git-preview-actions' },
+          action('gitLine.previous', onPrev, !onPrev), action('gitLine.next', onNext, !onNext),
+          onRestore ? action('gitLine.restoreDraft', onRestore, change.truncated || (change.removed > 0 && typeof change.beforeEndsInNewline !== 'boolean')) : null,
+          onCopy && change.removed ? action('gitLine.copyBefore', onCopy, change.truncated) : null,
+          onShowDiff ? action('gitLine.fileDiff', () => { onClose(); onShowDiff(); }) : null,
+          action('gitLine.close', onClose),
+          change.truncated ? h('small', null, t('gitLine.truncated')) : null),
+        h(DiffLines, { lines, path })), preview.seat);
     }
 
     /** An Enter-submitted line/column prompt; no toolbar or navigation buttons. */
@@ -1804,12 +2014,13 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
     }
 
     /** Clipboard denial leaves a selected, read-only value for manual copying. */
-    function CopyPathDialog({ value, t, onClose }) {
+    function CopyTextDialog({ value, code, t, onClose }) {
       const ref = useRef(null), input = useRef(null);
       usePopupDismiss(ref, onClose);
       useLayoutEffect(() => { input.current.focus(); input.current.select(); }, []);
-      return createPortal(h('div', { ref, role: 'dialog', 'aria-label': t('tree.manualCopy'), className: 'jb-editor-popup jb-goto' },
-        h('label', null, t('tree.manualCopy'), h('input', { ref: input, readOnly: true, value, 'aria-label': t('tree.manualCopy') })),
+      const label = t(code ? 'gitLine.copyBefore' : 'tree.manualCopy');
+      return createPortal(h('div', { ref, role: 'dialog', 'aria-label': label, className: 'jb-editor-popup jb-goto' },
+        h('label', null, label, h(code ? 'textarea' : 'input', { ref: input, readOnly: true, value, 'aria-label': label })),
         h('small', null, t('tree.copyHint')),
         h('button', { type: 'button', className: 'jb-btn', onClick: onClose }, t('tree.close'))), document.body);
     }
@@ -1867,12 +2078,77 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       callbacks.current = props;
       const [position, setPosition] = useState({ line: target.line ?? 0, character: target.character ?? 0 });
       const [menu, setMenu] = useState(null); const [goLine, setGoLine] = useState(false);
+      const [changePreview, setChangePreview] = useState(null), [changeError, setChangeError] = useState(null);
+      const [blamePaths, setBlamePaths] = useState(() => new Set()), [blameStatus, setBlameStatus] = useState(null);
+      const [wrapped, setWrapped] = useState(() => {
+        try { return window.localStorage.getItem('dsh.workbench.softWrap') === '1'; }
+        catch { return false; }
+      });
+      const describeMenu = useRef(null);
       const closeMenu = useCallback(() => setMenu(null), []);
       const closeGo = useCallback(() => setGoLine(false), []);
+      const closeChangePreview = useCallback((focus = false) => {
+        editor.current?.setChangePreview(null);
+        setChangePreview(null);
+        if (focus) editor.current?.focus();
+      }, []);
       const closeAttach = useCallback(() => callbacks.current.debug.closeAttach(), []);
-      const showMenu = (anchor, at) => {
-        const { debug, t, source } = callbacks.current;
-        setMenu({ ...anchor, items: [
+      const goToSourceLine = line => { editor.current.reveal({ line: line - 1, character: 0, unfold: true }, true); editor.current.focus(); };
+      const openChangePreview = change => {
+        if (!change || callbacks.current.blocked) return;
+        goToSourceLine(change.line);
+        setChangePreview({ change, ...editor.current.setChangePreview(change) });
+      };
+      const toggleBlame = path => setBlamePaths(previous => {
+        const next = new Set(previous);
+        if (next.has(path)) next.delete(path); else next.add(path);
+        return next;
+      });
+      const toggleWrap = () => {
+        const next = !wrapped;
+        setWrapped(next);
+        try { window.localStorage.setItem('dsh.workbench.softWrap', next ? '1' : '0'); }
+        catch { /* Wrapping is still available for this editor. */ }
+      };
+      const isTypeScript = source => /\.(?:[cm]?ts|tsx)$/i.test(source.displayPath ?? source.path);
+      const showMenu = (anchor, at, changeIndex) => {
+        const { debug, t, source, onCopy, onShowDiff, gitBlame, onBlameCommit, bookmarks } = callbacks.current;
+        const line = at.line + 1;
+        const ranges = editor.current.gitChanges();
+        const change = ranges[changeIndex] ?? editor.current.gitChangesAt(line)[0];
+        const previous = change ? ranges[change.index - 1] : ranges.findLast(item => item.end < line);
+        const next = change ? ranges[change.index + 1] : ranges.find(item => item.line > line);
+        const go = target => goToSourceLine(target.line);
+        const changeActions = [
+          ...(change ? [{ id: 'git-preview', label: t('gitLine.preview'), run: () => openChangePreview(change) }] : []),
+          ...(ranges.length ? [
+            { id: 'git-prev', label: t('gitLine.previous'), disabled: !previous, run: () => go(previous) },
+            { id: 'git-next', label: t('gitLine.next'), disabled: !next, run: () => go(next) },
+          ] : []),
+        ];
+        const points = bookmarks?.get(source.path) ?? [];
+        const blame = editor.current.blameAt(line);
+        const editorActions = [
+          ...(gitBlame && !source.external ? [{ id: 'blame', label: t(blamePaths.has(source.path) ? 'gitLine.hideBlame' : 'gitLine.showBlame'), run: () => toggleBlame(source.path) }] : []),
+          ...(blame?.hash && onBlameCommit ? [{ id: 'blame-commit', label: t('gitLine.showCommit'), run: () => onBlameCommit(blame.hash) }] : []),
+          ...(bookmarks ? [{ id: 'bookmark', label: t(points.includes(line) ? 'line.unbookmark' : 'line.bookmark'), run: () => {
+            const next = points.includes(line) ? points.filter(point => point !== line) : [...points, line].sort((a, b) => a - b);
+            bookmarks.set(source.path, next);
+            editor.current.setBookmarks(next);
+          } }] : []),
+          ...(points.length ? [{ id: 'next-bookmark', label: t('line.nextBookmark'), run: () => goToSourceLine(points.find(point => point > line) ?? points[0]) }] : []),
+          { id: 'soft-wrap', label: t(wrapped ? 'line.unwrap' : 'line.wrap'), run: toggleWrap },
+        ];
+        if (at.gutter) {
+          setMenu({ ...anchor, items: [...changeActions, ...editorActions,
+            ...(onShowDiff && !source.external ? [{ id: 'diff', label: t('gitLine.fileDiff'), run: onShowDiff }] : []),
+            ...(onCopy ? [{ id: 'copy-line', label: t('gitLine.copy'), run: () => onCopy((source.displayPath ?? source.path) + ':' + line) }] : []),
+            { id: 'debug-breakpoint', label: t('debug.breakpoint'), shortcut: 'F9', disabled: source.external, run: () => debug.toggle(line) },
+            { id: 'line', label: t('files.goLine'), shortcut: '⌘L / Ctrl G', run: () => setGoLine(true) },
+          ] });
+          return;
+        }
+        setMenu({ ...anchor, items: [...changeActions, ...editorActions,
         { id: 'class-relations', label: t('classes.title'), disabled: source.external, run: () => callbacks.current.onClasses({ path: callbacks.current.source.path, line: at.line }) },
         { id: 'debug-inspect', label: t('debug.inspect'), disabled: callbacks.current.blocked || debug.busy || debug.session?.state !== 'paused' || debug.selectedFrameId == null, run: () => setInspectRequest(value => value + 1) },
         { id: 'debug-start', label: t(debug.session?.state === 'paused' ? 'debug.continue' : 'debug.launch'), shortcut: 'F5', disabled: source.external || debug.busy || (debug.session?.id && !['paused', 'ended'].includes(debug.session.state)), run: () => debug.run() },
@@ -1880,6 +2156,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         ...debugControlItems(debug, t).filter(item => item.id !== 'debug-continue').map(item => item.id === 'debug-evaluate' ? { ...item, run: () => debug.openEvaluation(editor.current.selectedText()) } : item),
         { id: 'debug-breakpoint', label: t('debug.breakpoint'), shortcut: 'F9', disabled: source.external, run: () => debug.toggle(at.line + 1) },
         { id: 'definition', label: t('files.definition'), shortcut: 'F12', disabled: callbacks.current.busy, run: () => callbacks.current.onDefinition(at.line, at.character) },
+        ...(isTypeScript(source) ? [{ id: 'implementation', label: t('files.implementation'), shortcut: '⌘/Ctrl F12', disabled: callbacks.current.busy,
+          run: () => callbacks.current.onDefinition(at.line, at.character, undefined, 'implementation') }] : []),
         { id: 'find', label: t('tree.findFile'), shortcut: '⌘F / Ctrl F', run: () => editor.current.find() },
         { id: 'line', label: t('files.goLine'), shortcut: '⌘L / Ctrl G', run: () => setGoLine(true) },
         { id: 'diff', label: t('files.diff'), disabled: source.external || !callbacks.current.onShowDiff, run: () => callbacks.current.onShowDiff?.() },
@@ -1887,22 +2165,49 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         { id: 'forward', label: t('files.forward'), disabled: !callbacks.current.canForward, run: () => callbacks.current.onNavigate(1, editor.current.position()) },
         ] });
       };
+      describeMenu.current = showMenu;
       useLayoutEffect(() => {
         mounted.current = true;
         const instance = createSourceEditor(parent.current, {
-          text: source.text, path: source.path, version: source.version, position: target, label: t('files.source'), colors: C, writable: props.writable,
+          text: source.text, path: source.path, version: source.version, position: target, label: t('files.source'), colors: C, writable: props.writable, wrapped,
           onChange: text => callbacks.current.onTextChange?.(text),
           onSave: () => callbacks.current.onSave?.(),
           searchPhrases: { 'current match': t('find.current'), 'on line': t('find.onLine'), Find: t('find.label'), next: t('find.next'), previous: t('find.previous'), all: t('find.all'), 'match case': t('find.case'), regexp: t('find.regexp'), 'by word': t('find.word'), close: t('find.close') },
           foldPhrases: { 'Fold line': t('files.fold'), 'Unfold line': t('files.unfold'), 'folded code': t('files.foldedCode'), unfold: t('files.unfold'), 'Folded lines': t('files.foldedLines'), 'Unfolded lines': t('files.unfoldedLines'), to: t('files.rangeTo') },
           takeFocus: document.activeElement === document.body || (parent.current.closest('.jb-changes')?.contains(document.activeElement) && document.activeElement.closest('.jb-filebutton') !== null),
           onHoverMount: value => { if (mounted.current) setHover(value); }, onHoverUnmount: dom => { if (mounted.current) setHover(value => value?.dom === dom ? null : value); },
-          onDefinition: at => { if (!callbacks.current.busy && !callbacks.current.blocked) callbacks.current.onDefinition(at.line, at.character); },
+          symbolLoading: t('files.hoverLoading'), symbolFailed: t('files.hoverFailed'), symbolChanged: t('files.hoverChanged'), symbolReload: t('files.hoverReload'),
+          symbolExample: () => callbacks.current.t('files.hoverExample'),
+          onKeywordHover: (node, read) => {
+            const { source, t } = callbacks.current;
+            return /\.(?:[cm]?ts|tsx)$/i.test(source.displayPath ?? source.path) ? typescriptKeywordReference(node, read, t) : null;
+          },
+          onSymbolHover: async (at, signal) => {
+            const { cwd, source, t } = callbacks.current;
+            const params = new URLSearchParams({ cwd, path: source.path, version: source.version, line: String(at.line), character: String(at.character) });
+            const { hover } = await api('/api/git.hover?' + params, { signal });
+            return hover && { ...hover, reference: javascriptReference(hover.standardLibrary, t) };
+          },
+          onDefinition: (at, kind) => {
+            const { busy, blocked, onDefinition, source } = callbacks.current;
+            if (kind && !isTypeScript(source)) return false;
+            if (!busy && !blocked) onDefinition(at.line, at.character, undefined, kind);
+            return true;
+          },
           onTypeDefinition: jumpToType, inspectLabel: t('debug.inspect'), typeLabel: t('debug.typeDefinition'),
           onBack: at => callbacks.current.onNavigate(-1, at), onForward: at => callbacks.current.onNavigate(1, at),
+          onGitChange: openChangePreview, onCloseGitChange: () => closeChangePreview(true), gitChangeLabel: kind => callbacks.current.t('gitLine.' + kind),
+          onBlameCommit: hash => { if (!callbacks.current.blocked) callbacks.current.onBlameCommit?.(hash); },
+          blameLabel: entry => {
+            const date = new Date(entry.time * 1000);
+            const label = entry.hash ? [Number.isNaN(date.getTime()) ? '' : blameDate.format(date), entry.author].filter(Boolean).join(' ') : callbacks.current.t('gitLine.uncommitted');
+            return { text: label, title: entry.hash ? [label, entry.hash.slice(0, 7), entry.summary].filter(Boolean).join(' · ') : label };
+          },
+          bookmarkLabel: () => callbacks.current.t('line.bookmarked'),
+          onBookmarksChange: lines => callbacks.current.bookmarks?.set(callbacks.current.source.path, lines),
           onToggleBreakpoint: line => { if (!callbacks.current.blocked && !callbacks.current.source.external) callbacks.current.debug.toggle(line); }, breakpointLabel: t('debug.breakpoint'),
           onDebug: action => { if (!callbacks.current.blocked && !(callbacks.current.source.external && action === 'run')) action === 'evaluate' ? callbacks.current.debug.openEvaluation(editor.current.selectedText()) : action === 'run' ? callbacks.current.debug.run() : callbacks.current.debug.action(action); },
-          onGoLine: () => { if (!callbacks.current.blocked) setGoLine(true); }, onContextMenu: (anchor, at) => { if (!callbacks.current.blocked) showMenu(anchor, at); }, onPosition: setPosition,
+          onGoLine: () => { if (!callbacks.current.blocked) setGoLine(true); }, onContextMenu: (anchor, at, changeIndex) => { if (!callbacks.current.blocked) describeMenu.current(anchor, at, changeIndex); }, onPosition: setPosition,
         });
         editor.current = instance; applied.current = source;
         callbacks.current.onReader({ ...instance,
@@ -1919,9 +2224,46 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         }
       }, [source.path, source.text]);
       useLayoutEffect(() => { editor.current?.setVersion(source.version); }, [source.version]);
+      useLayoutEffect(() => { editor.current?.setWrapped(wrapped); }, [wrapped]);
+      useLayoutEffect(() => { editor.current?.setBookmarks(props.bookmarks?.get(source.path) ?? []); }, [props.bookmarks, source.path, source.text]);
+      const gitLineChanges = Boolean(props.gitLineChanges && !source.external && mode === 'source');
+      useLayoutEffect(() => {
+        editor.current?.setGitChanges(gitLineChanges, []);
+        closeChangePreview();
+        setChangeError(null);
+        if (!gitLineChanges || blocked || !source.version) return;
+        const controller = new AbortController();
+        const params = new URLSearchParams({ cwd: props.cwd, path: source.path, version: source.version });
+        api('/api/git.lineChanges?' + params, { signal: controller.signal }).then(result => {
+          if (!controller.signal.aborted && result.version === source.version) editor.current?.setGitChanges(true, result.changes);
+        }).catch(error => {
+          if (!controller.signal.aborted) setChangeError(error.code === 'SOURCE_CHANGED' ? 'gitLine.stale' : 'gitLine.failed');
+        });
+        return () => controller.abort();
+      }, [gitLineChanges, blocked, props.cwd, props.gitLineRevision, source.path, source.version, closeChangePreview]);
+      const blameVisible = Boolean(props.gitBlame && !source.external && mode === 'source' && blamePaths.has(source.path));
+      useLayoutEffect(() => {
+        editor.current?.setBlame(blameVisible, []);
+        setBlameStatus(null);
+        if (!blameVisible || blocked || !source.version) return;
+        const controller = new AbortController();
+        const params = new URLSearchParams({ cwd: props.cwd, path: source.path, version: source.version });
+        setBlameStatus('gitLine.blameLoading');
+        api('/api/git.blame?' + params, { signal: controller.signal }).then(result => {
+          if (controller.signal.aborted) return;
+          if (result.version === source.version) editor.current?.setBlame(true, result.attribution);
+          setBlameStatus(null);
+        }).catch(error => {
+          if (!controller.signal.aborted) setBlameStatus(error.code === 'SOURCE_CHANGED' ? 'gitLine.stale' : 'gitLine.blameFailed');
+        });
+        return () => controller.abort();
+      }, [blameVisible, blocked, props.cwd, props.gitLineRevision, source.path, source.version]);
       useLayoutEffect(() => { editor.current?.setWritable(Boolean(props.writable) && mode === 'source'); }, [props.writable, mode]);
       useLayoutEffect(() => { if (!positionBlocked) { editor.current?.reveal(target); if (mode === 'source') { editor.current?.measure(); if (target.focusSource) editor.current?.focus(); if (target.find) editor.current?.find(); } } }, [target, positionBlocked, mode]);
       useLayoutEffect(() => { editor.current?.setInspection(inspectionKey); }, [inspectionKey]);
+      const symbolHover = !blocked && !props.busy && !menu && !changePreview && !goLine && mode === 'source'
+        && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(source.displayPath ?? source.path);
+      useLayoutEffect(() => { editor.current?.setSymbolHover(symbolHover); }, [symbolHover]);
       useEffect(() => {
         editor.current?.setInlineValues(null, []);
         const frame = debug.session?.frames?.find(frame => frame.id === debug.selectedFrameId);
@@ -1958,9 +2300,13 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       useEffect(() => { if (debug.choices) setMenu({ ...editor.current.anchor(), title: t('debug.choose'), items: debug.choices.map(row => ({ id: row.name, label: row.name, run: () => debug.choose(row.name) })) }); }, [debug.choices]);
       useEffect(() => {
         if (definitions.length <= 1 || !editor.current) return;
-        setMenu({ ...editor.current.anchor(), title: t('files.results'), items: definitions.map((item, index) => ({
-          id: String(index), label: (item.displayPath ?? item.path) + ':' + (item.line + 1), run: () => callbacks.current.onChooseDefinition(item),
-        })) });
+        setMenu({ ...editor.current.anchor(), title: t(props.implementationResults ? 'files.implementationResults' : 'files.results'), definitions: true, items: definitions.map((item, index) => {
+          const path = item.displayPath ?? item.path;
+          const line = ':' + (item.line + 1);
+          const label = (item.external || item.standardLibrary ? path.split(/[\\/]/).at(-1) : path) + line;
+          return { id: String(index), label, title: (item.standardLibrary ? t('files.standardLibrary') + '\n' : '') + path + line,
+            run: () => callbacks.current.onChooseDefinition(item) };
+        }) });
       }, [definitions]);
       return h(React.Fragment, null,
         markdown ? h('div', { className: 'jb-document-toolbar', role: 'group', 'aria-label': t('document.mode') }, ...['preview', 'source'].map(value => h('button', { key: value, type: 'button', 'aria-pressed': mode === value, disabled: blocked && !props.writable, onClick: () => setDocumentView({ path: source.path, target, mode: value }) }, t('document.' + value)))) : null,
@@ -1968,8 +2314,15 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         markdown ? h('div', { className: 'jb-document-seat', hidden: mode !== 'preview' }, h(MarkdownReader, { source: mode === 'preview' && props.writable && editor.current ? { ...source, text: editor.current.text() } : source, target, scrollRef: documentRef, t, blocked: blocked || mode !== 'preview', onOpen: props.onOpenDocument, onNavigate: delta => props.onNavigate(delta) })) : null,
         h('div', { className: 'jb-editor-status' },
           mode === 'source' ? h('span', null, t('files.position', { line: String(position.line + 1), column: String(position.character + 1) })) : null,
+          changeError ? h('span', { role: 'status' }, t(changeError)) : null,
+          blameStatus ? h('span', { role: 'status' }, t(blameStatus)) : null,
           h('span', null, mode === 'source' && props.writable ? 'UTF-8' : t(source.external ? 'files.library' : mode === 'preview' ? 'document.readOnly' : 'files.readOnly'))),
         menu ? h(EditorMenu, { menu, onClose: closeMenu }) : null,
+        changePreview ? h(GitChangePreview, { preview: changePreview, path: source.path, t, onClose: () => closeChangePreview(true), onShowDiff: props.onShowDiff,
+          onPrev: changePreview.change.index > 0 ? () => openChangePreview(editor.current.gitChanges()[changePreview.change.index - 1]) : undefined,
+          onNext: changePreview.change.index + 1 < editor.current.gitChanges().length ? () => openChangePreview(editor.current.gitChanges()[changePreview.change.index + 1]) : undefined,
+          onCopy: props.onCopy ? () => props.onCopy(changePreview.change.before.join('\n') + (changePreview.change.beforeEndsInNewline ? '\n' : ''), true) : undefined,
+          onRestore: props.writable ? () => { closeChangePreview(); editor.current.restoreGitChange(changePreview.change); } : undefined }) : null,
         hover && hover.key === inspectionKey ? createPortal(h(DebugHover, { debug, expression: hover.expression, variable: hover.variable, t,
           onTypeDefinition: debug.session.frames.find(frame => frame.id === debug.selectedFrameId)?.path === source.path ? () => jumpToType(hover.at) : undefined,
           onClose: (focus = false) => { editor.current?.closeInspection(); if (focus) editor.current?.focus(); } }), hover.dom) : null,
@@ -2054,8 +2407,10 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
 
     /** Own source/diff requests and definition history independently of the conversation. */
     const EMPTY_CHANGES = [];
-    function CodeBrowser({ cwd, changes, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, isRepo = true, initialTarget, commitPreview, onCloseCommitPreview, commitReview, onActiveFile, refreshRevision = 0, refreshing = false, debugHost, onShowDebug, onFindInFiles, onExplain, desktopPaths, t, paneOnly = false, groupHost, sharedDebug }) {
-      const ownGroups = useEditorSplit();
+    function CodeBrowser({ cwd, changes, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, isRepo = true, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks, initialTarget, commitPreview, onCloseCommitPreview, commitReview, onActiveFile, refreshRevision = 0, refreshing = false, debugHost, onShowDebug, onFindInFiles, onExplain, desktopPaths, t, paneOnly = false, groupHost, sharedDebug }) {
+      const localBookmarks = useRef(new Map());
+      const bookmarks = sharedBookmarks ?? localBookmarks.current;
+      const ownGroups = useEditorSplit(initialTarget);
       const splitHost = groupHost ?? ownGroups;
       const group = paneOnly ? 'secondary' : 'primary';
       const draftGroup = splitHost.split ? editDraft?.group : 'primary';
@@ -2095,7 +2450,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       useLayoutEffect(() => { if (filterFocus) { filterInput.current.focus(); filterInput.current.setSelectionRange?.(filter.length, filter.length); } }, [filterFocus]);
       const [treeError, setTreeError] = useState(null);
       const [treeTruncated, setTreeTruncated] = useState(false);
-      const [history, setHistory] = useState(() => ({ items: initialTarget ? [initialTarget] : [], index: initialTarget ? 0 : -1 }));
+      const [target, setTarget] = useState(initialTarget ?? null);
       const [openPaths, setOpenPaths] = useState(() => initialTarget ? [initialTarget.path] : []);
       const [libraryLabels, setLibraryLabels] = useState(() => new Map());
       const positions = useRef(new Map()), reader = useRef(null), detailRef = useRef(null), closingTabs = useRef(false);
@@ -2107,7 +2462,6 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         (treeOnly ? filterInput.current : detail?.querySelector('.jb-source-tabs [aria-selected=true]') ?? detail)?.focus();
       }, [openPaths]);
       const panelId = React.useId();
-      const target = history.items[history.index] ?? null;
       const editing = localDraft?.path === target?.path && Boolean(localDraft);
       useEffect(() => { if (groupActive) onActiveFile?.(target?.path ?? null); }, [target?.path, onActiveFile, groupActive]);
       const [view, setView] = useState('source');
@@ -2140,7 +2494,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       useEffect(() => {
         if (!refreshing) return;
         const remembered = remember();
-        if (remembered) setHistory(old => ({ ...old, items: old.items.map((item, index) => index === old.index ? { ...item, ...remembered } : item) }));
+        if (remembered) setTarget(current => current?.path === remembered.path ? { ...current, ...remembered } : current);
         navigationRef.current?.abort();
         setNavigation({ busy: false, targets: [], message: null });
       }, [refreshing]);
@@ -2148,45 +2502,46 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         if (refreshSeen.current === refreshRevision) return;
         refreshSeen.current = refreshRevision;
         const remembered = remember();
-        if (remembered) setHistory(old => ({ ...old, items: old.items.map((item, index) => index === old.index ? { ...item, ...remembered } : item) }));
+        if (remembered) setTarget(current => current?.path === remembered.path ? { ...current, ...remembered } : current);
         setReadRevision(value => value + 1);
         setClassSeed(seed => seed ? { ...seed } : null);
       }, [refreshRevision]);
       useEffect(() => {
         if (view === 'diff' && content && document.activeElement === document.body) diffRef.current?.focus();
       }, [view, content]);
-      const visit = (destination, origin, mode = 'source') => {
-        onCloseCommitPreview?.();
-        splitHost.setActive(group);
-        const remembered = remember(); retain(destination.path);
+      const currentPosition = position => {
+        const remembered = remember();
+        if (!target) return null;
+        const snapshot = remembered?.path === target.path ? remembered : null;
+        return { group, target: { ...target, ...snapshot, ...position } };
+      };
+      const visit = (destination, { origin, mode = 'source', record = true } = {}) => {
+        if (record) {
+          const departure = origin ?? splitHost.groups.current[splitHost.active]?.currentPosition();
+          splitHost.recordVisit(departure, { group, target: destination });
+        }
+        remember(); retain(destination.path);
         destination = { folding: positions.current.get(destination.path)?.folding, ...destination };
+        onCloseCommitPreview?.(); splitHost.setActive(group);
         navigationRef.current?.abort();
         if (error && destination.path === target?.path) setReadRevision(value => value + 1);
         setView(mode);
-        setHistory(old => {
-          const items = old.items.slice(0, old.index + 1);
-          if (remembered?.path === items[old.index]?.path) items[old.index] = { ...items[old.index], ...remembered };
-          if (origin) items[old.index] = { ...items[old.index], ...origin };
-          const current = items[old.index];
-          if (current && current.path === destination.path && current.line === destination.line && current.character === destination.character && mode === view) {
-            items[old.index] = destination; return { items, index: old.index };
-          }
-          return { items: [...items, destination], index: old.index + 1 };
-        });
+        setTarget(destination);
+      };
+      const visitDestination = (destination, origin, preferred = group) => {
+        const receiver = splitHost.groups.current[splitHost.destinationGroup(destination.path, preferred)];
+        (receiver?.receive ?? visit)(destination, { origin: currentPosition(origin) });
       };
       const navigate = (delta, origin) => {
-        if (history.index + delta < 0 || history.index + delta >= history.items.length) return;
-        const remembered = remember(); retain(history.items[history.index + delta].path);
-        navigationRef.current?.abort(); setView('source');
-        setHistory(old => {
-          const items = [...old.items];
-          if (remembered?.path === items[old.index]?.path) items[old.index] = { ...items[old.index], ...remembered };
-          if (origin) items[old.index] = { ...items[old.index], ...origin };
-          return { items, index: old.index + delta };
-        });
+        navigationRef.current?.abort();
+        setNavigation({ busy: false, targets: [], message: null });
+        splitHost.restore(delta, currentPosition(origin));
       };
       const openFile = path => {
-        if (!paneOnly && splitHost.active === 'secondary' && splitHost.groups.current.secondary) { splitHost.groups.current.secondary.receive({ path, line: 0, character: 0, focusSource: true }); return; }
+        const preferred = paneOnly ? group : splitHost.active;
+        const receiver = splitHost.destinationGroup(path, preferred);
+        const pane = splitHost.groups.current[receiver];
+        if (receiver !== group && pane) { pane.receive(pane.snapshot(path)); return; }
         if (path === target?.path && !error) setReadRevision(value => value + 1);
         if (path === loaded?.path) remember();
         visit({ path, line: 0, character: 0, ...positions.current.get(path), focusSource: true });
@@ -2207,7 +2562,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         closingTabs.current = true;
         setOpenPaths(remaining);
         if (!remaining.length) {
-          navigationRef.current?.abort(); setHistory({ items: [], index: -1 }); setLoaded(null); setLoading(false); setError(null); setView('source');
+          navigationRef.current?.abort(); setTarget(null); setLoaded(null); setLoading(false); setError(null); setView('source');
         } else if (!remaining.includes(target?.path)) {
           const next = remaining[Math.max(0, openPaths.indexOf(target?.path) - 1)] ?? remaining[0];
           visit({ path: next, line: 0, character: 0, ...positions.current.get(next) });
@@ -2216,14 +2571,14 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         for (const closed of openPaths) if (!remaining.includes(closed)) positions.current.delete(closed);
       };
       closeTabsAction.current = closeTabs;
-      const copy = value => {
+      const copy = (value, code = false) => {
         const sequence = ++copySequence.current;
         setCopyNotice(null);
-        const fallback = () => { if (alive.current && sequence === copySequence.current) setManualCopy(value); };
+        const fallback = () => { if (alive.current && sequence === copySequence.current) setManualCopy({ value, code }); };
         try {
           if (!navigator.clipboard?.writeText) { fallback(); return; }
           Promise.resolve(navigator.clipboard.writeText(value)).then(() => {
-            if (alive.current && sequence === copySequence.current) setCopyNotice(t('tree.copied', { value }));
+            if (alive.current && sequence === copySequence.current) setCopyNotice(code ? t('gitLine.copiedBefore') : t('tree.copied', { value }));
           }, fallback);
         } catch (error) { fallback(); }
       };
@@ -2241,8 +2596,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           ] : [
             { id: 'source', label: t('files.read'), run: () => openFile(path) },
             { id: 'explain', label: t('review.button.explain'), run: () => onExplain(path) },
-            { id: 'find-file', label: t('tree.findFile'), shortcut: '⌘F / Ctrl F', disabled: /\.(?:png|jpe?g|gif|webp|bmp|ico|icns|avif)$/i.test(path), run: () => visit({ path, line: 0, character: 0, documentMode: 'source', focusSource: true, find: true }) },
-            { id: 'diff', label: t('files.diff'), disabled: !isRepo, run: () => visit({ path, line: 0, character: 0 }, null, 'diff') },
+            { id: 'find-file', label: t('tree.findFile'), shortcut: '⌘F / Ctrl F', disabled: /\.(?:png|jpe?g|gif|webp|bmp|ico|icns|avif)$/i.test(path), run: () => visitDestination({ path, line: 0, character: 0, documentMode: 'source', focusSource: true, find: true }, undefined, splitHost.active) },
+            { id: 'diff', label: t('files.diff'), disabled: !isRepo, run: () => visit({ path, line: 0, character: 0 }, { mode: 'diff' }) },
           ]),
           ...(canOpenLocal ? [{ id: 'open-local', label: t(directory ? 'tree.openLocal' : 'tree.revealLocal'), run: async () => {
             setLocalOpenError(false);
@@ -2257,7 +2612,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         ] });
       };
       useEffect(() => {
-        if (initialTarget && initialRef.current !== initialTarget) visit(initialTarget);
+        if (initialTarget && initialRef.current !== initialTarget) visitDestination(initialTarget, undefined, paneOnly ? group : splitHost.active);
         initialRef.current = initialTarget;
       }, [initialTarget]);
       useEffect(() => {
@@ -2294,7 +2649,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         return () => { controller.abort(); navigationRef.current?.abort(); };
       }, [cwd, target?.path, view, changes, readRevision]);
       const localController = useDebugger(cwd, t, at => {
-        (splitHost.groups.current[splitHost.active] ?? splitHost.groups.current.primary)?.receive(at); onShowDebug();
+        visitDestination(at, undefined, splitHost.active); onShowDebug();
       }, () => splitHost.groups.current[splitHost.active]?.selectedText() ?? '', !paneOnly);
       const controller = sharedDebug ?? localController;
       const debug = { ...controller, run: (...args) => { controller.setPath(content?.external ? undefined : target?.path); onShowDebug(); return controller.run(...args); },
@@ -2307,7 +2662,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       debug.cwd = cwd; debug.path = content?.external ? undefined : target?.path; if (groupActive) debug.setPath(debug.path); debug.sourcePending = content?.external || loading || (Boolean(loaded) && !contentMatches);
       debug.report = error => setError(error.message);
       debug.toggle = line => { controller.setPath(debug.path); return controller.toggle(line); };
-      const define = async (line, character, typeContext) => {
+      const define = async (line, character, typeContext, kind) => {
         if (refreshing || loading || !contentMatches) return;
         navigationRef.current?.abort();
         const controller = new AbortController(); navigationRef.current = controller;
@@ -2315,13 +2670,14 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         try {
           const params = new URLSearchParams({ cwd, path: target.path, version: content.version, line: String(line), character: String(character) });
           if (typeContext) params.set('kind', 'type');
+          else if (kind) params.set('kind', kind);
           const result = await api(`/api/git.definition?${params}`, { signal: controller.signal });
           if (controller.signal.aborted) return;
           if (typeContext && !typeContext()) { setNavigation({ busy: false, targets: [], message: null }); return; }
-          const message = result.external > 0 ? t('files.external', { n: String(result.external) }) : result.targets.length === 0 ? t(typeContext ? 'debug.typeMissing' : 'files.none') : null;
-          setNavigation({ busy: false, targets: result.targets, message, origin: { ...target, line, character } });
+          const message = result.external > 0 ? t('files.external', { n: String(result.external) }) : result.targets.length === 0 ? t(typeContext ? 'debug.typeMissing' : result.implementation ? 'files.noImplementation' : 'files.none') : null;
+          setNavigation({ busy: false, targets: result.targets, message, implementation: result.implementation, origin: { line, character } });
           if (result.targets.length === 1) {
-            visit({ ...result.targets[0], notice: message, focusSource: true }, { ...target, line, character });
+            visitDestination({ ...result.targets[0], notice: message, focusSource: true }, { line, character });
           }
         } catch (error) {
           if (controller.signal.aborted) return;
@@ -2334,7 +2690,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       };
       splitHost.groups.current[group] = { paths: openPaths, target,
         snapshot: path => { if (path === target?.path) remember(); return { path, line: 0, character: 0, ...positions.current.get(path), focusSource: true }; },
-        receive: visit, remove: path => closeTabs('one', path), selectedText: () => reader.current?.selectedText?.() ?? '',
+        receive: visit, currentPosition, remove: path => closeTabs('one', path), selectedText: () => reader.current?.selectedText?.() ?? '',
       };
       if (!paneOnly) {
         splitHost.open = (source, path, axis) => {
@@ -2383,20 +2739,27 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           h(SourceTabs, { paths: openPaths, activePath: target?.path, labels: libraryLabels, panelId, t, group, splitHost, onSelect: selectTab, onClose: closeTabs, onMenu: setMenu, onFindInFiles, draftPath: localDraft?.path, draftDirty, lockMerge: editDraft?.cwd === cwd && editDraft.group === 'secondary' }),
           h('div', { className: 'jb-editor-title' }, (loaded?.path ?? target?.path) ? fileIconGlyph(loaded?.path ?? target.path, false) : null,
             h('span', { className: 'jb-diffpath', title: content?.displayPath ?? loaded?.path ?? target?.path }, content?.displayPath ?? loaded?.path ?? target?.path),
-            shownView === 'diff' ? h('span', null, t('files.diff')) : null),
+            shownView === 'diff' ? h('span', null, t('files.diff')) : null,
+            target ? h('div', { className: 'jb-source-history' }, ...[-1, 1].map(delta => {
+              const key = delta < 0 ? 'files.back' : 'files.forward';
+              return h('button', { key, type: 'button', className: 'jb-tb-btn', title: t(key), 'aria-label': t(key),
+                disabled: delta < 0 ? !splitHost.canBack : !splitHost.canForward, onClick: () => navigate(delta) },
+                lucideSvg([h('path', { d: delta < 0 ? 'm12 19-7-7 7-7M5 12h14' : 'M5 12h14m-7-7 7 7-7 7' })], 14));
+            })) : null),
           loaded && (loading || error) ? h('div', { className: 'jb-source-notice', role: error ? 'alert' : 'status' }, error ? t('files.openFailed', { path: target.displayPath ?? libraryLabels.get(target.path) ?? target.path, message: error }) : t('files.opening', { path: target.displayPath ?? libraryLabels.get(target.path) ?? target.path }))
             : navigation.busy || navigation.message ? h('div', { className: 'jb-source-notice', role: 'status' }, navigation.busy ? t('loading') : navigation.message) : null,
           h('div', { className: 'jb-source-panel', role: 'tabpanel', id: panelId, 'aria-labelledby': target ? `${panelId}-tab-${openPaths.indexOf(target.path)}` : undefined },
           localDraft ? h(InlineEditControls, { draft: localDraft, hidden: !editing, controls: draftControls, t,
             saving: editSaving, setSaving: setEditSaving, onDirty: setDraftDirty, onClose: () => onEdit(null), onSaved: (savedCwd, saved) => {
               const position = target?.path === localDraft.path ? remember() : null;
-              if (position) setHistory(old => ({ ...old, items: old.items.map((item, index) => index === old.index && item.path === localDraft.path ? { ...item, ...position } : item) }));
+              if (position) setTarget(current => current?.path === localDraft.path ? { ...current, ...position } : current);
               setLoaded(previous => previous?.path === localDraft.path && previous.view === 'source'
                 ? { ...previous, content: { ...previous.content, ...saved } } : previous);
               onEditSaved(savedCwd);
             } }) : null,
           !shownSource ? h('div', { className: 'jb-diffempty', role: error ? 'alert' : undefined }, error ?? t(loading ? 'loading' : 'files.pick'))
-                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource,
+                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource, cwd,
+                  gitLineChanges, gitBlame, onBlameCommit, bookmarks, gitLineRevision: refreshRevision, onCopy: copy,
                   writable: Boolean(draftSource) || (!loading && !refreshing && contentMatches && Boolean(content.writeVersion) && typeof content.text === 'string'
                     && !/\r(?!\n)/.test(content.text) && !(content.text.includes('\r\n') && /(?<!\r)\n/.test(content.text))
                     && !editDraft),
@@ -2410,30 +2773,30 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
                   },
                   onSave: () => { if (editing) draftControls.current?.save(); },
                   target: draftSource ? target : shownTarget, onClasses: setClassSeed, onDefinition: define, t, debug, busy: navigation.busy, positionBlocked: refreshing || loading || !contentMatches, blocked: refreshing || loading || !contentMatches || (editing && draftDirty),
-                  onReader: instance => { reader.current = instance; }, canBack: history.index > 0, canForward: history.index + 1 < history.items.length, onNavigate: navigate, onShowDiff: isRepo && !draftSource ? () => { if (!content.external) { remember(); setView('diff'); } } : undefined,
-                  onOpenDocument: destination => visit(destination),
-                  definitions: navigation.targets, onChooseDefinition: item => visit({ ...item, focusSource: true }, navigation.origin) })
+                  onReader: instance => { reader.current = instance; }, canBack: splitHost.canBack, canForward: splitHost.canForward, onNavigate: navigate, onShowDiff: isRepo && !draftSource ? () => { if (!content.external) { remember(); setView('diff'); } } : undefined,
+                  onOpenDocument: destination => visitDestination(destination),
+                  definitions: navigation.targets, implementationResults: navigation.implementation, onChooseDefinition: item => visitDestination({ ...item, focusSource: true }, navigation.origin) })
                   : content.binary ? h('div', { className: 'jb-diffempty' }, t('diff.binary'))
                     : content.text === '' ? h('div', { className: 'jb-diffempty' }, t('diff.empty'))
                       : h('div', { ref: diffRef, className: 'jb-diffwrap', tabIndex: 0,
                         onContextMenu: event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, items: [{ id: 'source', label: t('files.read'), shortcut: 'F4', run: () => setView('source') }] }); },
                         onDoubleClick: event => {
                           const line = event.target.closest('[data-new-line]')?.dataset.newLine;
-                          if (line !== undefined) setHistory(old => ({ ...old, items: old.items.map((item, index) => index === old.index ? { ...item, line: Number(line) - 1, character: 0 } : item) }));
+                          if (line !== undefined) setTarget(current => ({ ...current, line: Number(line) - 1, character: 0 }));
                           setView('source');
                         } }, h(DiffLines, { lines: parseDiff(content.text, content.untracked === true), selectable: false, codeSet: [], onToggle: () => {}, path: loaded?.path ?? target?.path })))),
         splitHost.over?.group === group ? h('div', { className: 'jb-editor-drop', 'data-side': splitHost.over.side, 'aria-hidden': true }, t('files.drop' + splitHost.over.side[0].toUpperCase() + splitHost.over.side.slice(1))) : null),
         !paneOnly && splitHost.split ? h(PaneDivider, { layout: paneLayout, t, pane: 'editor' }) : null,
-        !paneOnly && splitHost.split ? h('div', { className: 'jb-editor-secondary' }, h(CodeBrowser, { key: 'secondary', cwd, changes, isRepo, initialTarget: splitHost.split.initial, paneOnly: true, groupHost: splitHost, sharedDebug: controller,
+        !paneOnly && splitHost.split ? h('div', { className: 'jb-editor-secondary' }, h(CodeBrowser, { key: 'secondary', cwd, changes, isRepo, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks: bookmarks, initialTarget: splitHost.split.initial, paneOnly: true, groupHost: splitHost, sharedDebug: controller,
           onActiveFile, refreshRevision, refreshing, onShowDebug, onFindInFiles, onExplain, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, desktopPaths, t })) : null),
         classSeed ? h(PaneDivider, { layout: paneLayout, t, pane: 'classes' }) : null,
-        classSeed ? h(ClassGraphWindow, { cwd, seed: classSeed, currentPath: target?.path ?? null, files, external: target?.path?.startsWith('dsh-library://') === true, dock: classDock, onDock: setClassDock, onOpen: destination => visit(destination), onClose: () => { setClassSeed(null); reader.current?.focus(); }, t }) : null))),
+        classSeed ? h(ClassGraphWindow, { cwd, seed: classSeed, currentPath: target?.path ?? null, files, external: target?.path?.startsWith('dsh-library://') === true, dock: classDock, onDock: setClassDock, onOpen: destination => visitDestination(destination), onClose: () => { setClassSeed(null); reader.current?.focus(); }, t }) : null))),
         debugHost ? createPortal(h(DebugPane, { debug, t, onMenu: (anchor, frame) => setMenu({ ...anchor, title: frame.name + ' · ' + (frame.path ? frame.path + ':' + frame.line : t('debug.external')), items: [
           { id: 'source', label: t('files.read'), shortcut: 'Enter / F4', disabled: !frame.path, run: () => debug.selectFrame(frame.id, true) },
           ...debugControlItems(debug, t),
         ] }) }), debugHost) : null,
         !paneOnly && debug.evaluation && debug.session?.state === 'paused' && debug.selectedFrameId != null ? h(EvaluationDialog, { key: `${cwd}:${debug.session.id}:${debug.session.pauseId}:${debug.selectedFrameId}`, debug, t, onClose: closeEvaluation }) : null,
-        manualCopy !== null ? h(CopyPathDialog, { value: manualCopy, t, onClose: closeCopy }) : null,
+        manualCopy !== null ? h(CopyTextDialog, { ...manualCopy, t, onClose: closeCopy }) : null,
         localOpenError ? h('div', { className: 'jb-layout-notice', role: 'alert' }, t('tree.openLocalFailed')) : null,
         copyNotice ? h('div', { className: 'jb-layout-notice', role: 'status' }, copyNotice) : null,
         paneLayout.error ? h('div', { className: 'jb-layout-notice', role: 'alert' }, paneLayout.error) : null,
@@ -2918,7 +3281,9 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
               if (savedCwd !== currentEditWorkspace.current) return;
               setRefreshRevision(value => value + 1);
               void reload({ loadLog: false });
-            }, changes: status.changes ?? EMPTY_CHANGES, isRepo: status.isRepo, initialTarget: sourceTarget, refreshRevision, refreshing, commitPreview, onCloseCommitPreview: closeCommitPreview, onActiveFile: setActiveFile,
+            }, changes: status.changes ?? EMPTY_CHANGES, isRepo: status.isRepo, gitLineChanges: status.capabilities?.lineChanges === true,
+              gitBlame: status.capabilities?.blame === true, onBlameCommit: hash => { tools.show('log'); void loadCommit(hash); },
+              initialTarget: sourceTarget, refreshRevision, refreshing, commitPreview, onCloseCommitPreview: closeCommitPreview, onActiveFile: setActiveFile,
               commitReview: { review: { open: reviewOpen && reviewTarget?.kind === 'commit', intent: reviewIntent, sending: reviewSending, sent: reviewSent, error: reviewError },
                 codeSet: reviewCode, onToggleCode: toggleReviewCode, onReviewSend: sendReview, onReviewClose: closeReview, onClearCode: clearReviewCode }, debugHost, onShowDebug: showDebug, onFindInFiles: openFind,
               onExplain: path => openReview('explain', { kind: 'workspace', path }), desktopPaths: props.desktopPaths, t })) : notice),
@@ -2955,7 +3320,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
     }
 
     // ------------------------------------------------------------- apply
-    function DocumentPreviewBridge({ resource, info, sessionId, useSessions, useWorkspaces, t, openOriginal, isCurrentSession }) {
+    function DocumentPreviewBridge({ resource, info, sessionId, useSessions, useWorkspaces, t, findWorkbenchPane, openOriginal, isCurrentSession }) {
       const sessions = useSessions(state => state.byId ?? {});
       const workspaces = useWorkspaces(state => state.items);
       const cwd = sessions[resource.sessionId]?.cwd;
@@ -2979,7 +3344,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           .then(request => {
             if (controller.signal.aborted || !isCurrentSession(sessionId)) return;
             if (!request) { fallback(); return; }
-            tab.actions.openTab(PANEL_ID, { replaceTab: true, params: { documentPreview: request } });
+            const paneId = findWorkbenchPane(sessionId, info.panel?.id);
+            tab.actions.openTab(PANEL_ID, { ...(paneId === undefined ? { replaceTab: true } : { paneId }), params: { documentPreview: request } });
             tab.actions.close();
           })
           .catch(error => { if (!controller.signal.aborted) setError(error.message); });
@@ -2998,6 +3364,11 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const openSession = (id) => ctx.uiWorkspace.openSession(id);
       const terminals = ctx.get?.('webTerminals') ?? ctx.webTerminals;
       const desktopPaths = ctx.remote?.session;
+      const workbenchPanes = new Map();
+      const findWorkbenchPane = (sessionId, preferred) => {
+        const panes = [...workbenchPanes.values()].filter(pane => pane.sessionId === sessionId);
+        return (panes.find(pane => pane.id === preferred) ?? panes.find(pane => pane.visible) ?? panes[0])?.id;
+      };
       const activeTerminals = new Set();
       const releaseTerminal = entry => { if (!activeTerminals.delete(entry)) return; terminals.close(entry.sessionId, entry.key, entry.key); };
       ctx.effect(() => () => { for (const entry of [...activeTerminals]) releaseTerminal(entry); }, 'workbench: embedded terminals');
@@ -3018,7 +3389,16 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         const navigation = info?.tab.navigation;
         const request = useMemo(() => navigation?.params?.documentPreview, [navigation?.revision, navigation?.params]);
         const resource = navigation && parsePreviewAddress(navigation.address);
+        const tabId = info?.tab.id, paneId = info?.panel?.id, visible = info?.tab.visible;
+        const resourceTab = Boolean(resource);
+        useLayoutEffect(() => {
+          if (resourceTab || !tabId || !paneId) return;
+          const pane = { id: paneId, sessionId: props.sessionId, visible };
+          workbenchPanes.set(tabId, pane);
+          return () => { if (workbenchPanes.get(tabId) === pane) workbenchPanes.delete(tabId); };
+        }, [props.sessionId, tabId, paneId, visible, resourceTab]);
         return resource ? h(DocumentPreviewBridge, { ...props, resource, info,
+          findWorkbenchPane,
           isCurrentSession: sessionId => ctx.sidebarRight.mounted.getSnapshot() === sessionId,
           openOriginal: (address, kind, params, replaceTab) => ctx.sidebarRight.openResource(address, { kind, params, replaceTab }) })
           : h(WorkbenchPanel, { ...props, openSession, getLocale, desktopPaths, previewRequest: request, terminalAvailable: Boolean(terminals && typeof require.async === 'function'), createTerminal, releaseTerminal });

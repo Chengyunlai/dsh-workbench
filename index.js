@@ -1,6 +1,7 @@
 import { createPythonClassGraph } from './python-class-graph.js';
-import { navigationHandlers } from './navigation.js';
+import { createTypeScriptClassRoute, navigationHandlers } from './navigation.js';
 import { createWorkspaceSearch } from './workspace-search.js';
+import { createGitLineReview } from './git-line-changes.js';
 import { Config, installedServers, installedDebugAdapters, serverSpecifications } from './language-config.js';
 import { createLanguageServers } from './language-servers.js';
 import { createDebugService } from './debug-service.js';
@@ -284,7 +285,7 @@ async function handleStatus(ctx, request, signal) {
   const shown = Math.min(changes.length, MAX_CHANGES);
   return json({
     isRepo: true,
-    capabilities: { workspaceRefresh: true },
+    capabilities: { workspaceRefresh: true, lineChanges: true, blame: true },
     root,
     branch: status.branch === 'HEAD' ? null : status.branch,
     detached: status.branch === 'HEAD',
@@ -756,12 +757,14 @@ function registerRoutes(ctx, config, languageServers) {
   ctx.effect(() => async () => { lifetime.abort(); await Promise.allSettled([...pending]); }, 'workbench: query lifetime');
   const run = (ctx, request, handler) => {
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), new URL(request.url).pathname === '/api/git.definition' ? config.navigationTimeoutMs : QUERY_TIMEOUT_MS);
+    const path = new URL(request.url).pathname;
+    const languageQuery = path === '/api/git.definition' || path === '/api/git.hover' || path === '/api/git.classes.typescript';
+    const timer = setTimeout(() => timeout.abort(), languageQuery ? config.navigationTimeoutMs : QUERY_TIMEOUT_MS);
     const signal = AbortSignal.any([request.signal, lifetime.signal, timeout.signal]);
     const task = Promise.resolve()
       .then(() => { signal.throwIfAborted(); return handler(ctx, request, signal); })
       .catch((error) => {
-        if (timeout.signal.aborted) return json({ ok: false, code: new URL(request.url).pathname === '/api/git.definition' ? 'LANGUAGE_SERVER_TIMEOUT' : 'QUERY_TIMEOUT', error: 'query timed out' }, 408);
+        if (timeout.signal.aborted) return json({ ok: false, code: languageQuery ? 'LANGUAGE_SERVER_TIMEOUT' : 'QUERY_TIMEOUT', error: 'query timed out' }, 408);
         if (request.signal.aborted || lifetime.signal.aborted || timeout.signal.aborted) {
           return json({ ok: false, error: 'query cancelled' }, 408);
         }
@@ -790,6 +793,9 @@ function registerRoutes(ctx, config, languageServers) {
   });
   route('/api/git.status', ['GET'], handleStatus);
   route('/api/git.diff', ['GET'], handleDiff);
+  const gitLines = createGitLineReview({ requireWorkspacePath, requireRelativePath, runGit, json });
+  route('/api/git.lineChanges', ['GET'], gitLines.changes);
+  route('/api/git.blame', ['GET'], gitLines.blame);
   route('/api/git.log', ['GET'], handleLog);
   route('/api/git.commit', ['GET'], handleCommit);
   const navigation = navigationHandlers({ runGit, requireWorkspacePath, requireRelativePath, json, languageServers, imagePreviewMaxBytes: config.imagePreviewMaxBytes, navigationMaxLibrarySources: config.navigationMaxLibrarySources });
@@ -798,7 +804,9 @@ function registerRoutes(ctx, config, languageServers) {
   route('/api/git.source', ['GET'], navigation.source);
   route('/api/git.source.save', ['POST'], navigation.save);
   route('/api/git.definition', ['GET'], navigation.definition);
+  route('/api/git.hover', ['GET'], navigation.hover);
   route('/api/git.classes', ['GET'], createPythonClassGraph({ runGit, requireWorkspacePath, requireRelativePath, json, config }));
+  route('/api/git.classes.typescript', ['GET'], createTypeScriptClassRoute({ runGit, requireWorkspacePath, requireRelativePath, json, config }));
   route('/api/git.search', ['GET'], createWorkspaceSearch({ runGit, requireWorkspacePath, requireRelativePath, json, config }));
   const cards = createCardHandlers(ctx, config);
   route('/api/git.dispatch', ['POST'], (ctx, request, signal) => handleDispatch(ctx, config, request, signal));

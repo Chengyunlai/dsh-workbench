@@ -8,6 +8,104 @@ import { fixture } from './support/host.mjs';
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 
+test('hover resolves the contextual TypeScript property and its documentation across files', async t => {
+  const h = await fixture(t);
+  const path = 'src/request.ts';
+  await fs.writeFile(join(h.root, 'src', 'contract.ts'), 'export interface ModelRequest {\n  /** Complete conversation history. */\n  messages: string[];\n}\n');
+  await fs.writeFile(join(h.root, path), "import type { ModelRequest } from './contract.js';\nconst request: ModelRequest = { messages: [] };\n");
+  const source = await h.call('source', { path });
+  const query = { path, line: '1', character: '32', version: source.version };
+  const result = await h.call('hover', query);
+  assert.equal(result.status, 200, JSON.stringify(result));
+  assert.match(result.hover.signature, /messages: string\[\]/);
+  assert.equal(result.hover.documentation, 'Complete conversation history.');
+  assert.equal((await h.call('hover', { ...query, version: 'stale' })).code, 'SOURCE_CHANGED');
+  assert.equal((await h.call('hover', { ...query, character: '999' })).code, 'INVALID_POSITION');
+});
+
+test('interface method navigation leads to its contextual factory implementation', async t => {
+  const h = await fixture(t);
+  const path = 'src/contracts.ts';
+  await fs.writeFile(join(h.root, path), 'export interface ModelPort { generate(): string }\n');
+  await fs.writeFile(join(h.root, 'src/port.ts'), "import type { ModelPort } from './contracts.js';\nexport function createPort(): ModelPort {\n  return { generate() { return 'output'; } };\n}\n");
+  await fs.writeFile(join(h.root, 'src/port.test.ts'), "import type { ModelPort } from './contracts.js';\nexport const mock: ModelPort = { generate() { return 'test'; } };\n");
+  const { version } = await h.call('source', { path });
+  const position = { path, line: '0', character: '30', version };
+  const expected = [{ path: 'src/port.ts', line: 2, character: 11 }];
+  for (const kind of [undefined, 'implementation']) {
+    const result = await h.call('definition', { ...position, ...(kind ? { kind } : {}) });
+    assert.equal(result.status, 200, JSON.stringify(result));
+    assert.equal(result.implementation, true);
+    assert.deepEqual(result.targets, expected);
+  }
+  const usage = await h.definition('src/port.ts', 1, 'ModelPort');
+  assert.deepEqual(usage.targets, [{ path, line: 0, character: 17 }]);
+  assert.equal(usage.implementation, undefined);
+});
+
+test('hover prefers the host language service and rejects a response for a changed source', async t => {
+  let entered, finish;
+  const started = new Promise(resolve => { entered = resolve; });
+  const h = await fixture(t, { query: request => {
+    assert.equal(request.operation, 'hover');
+    assert.equal(request.filePath, 'src/main.ts');
+    entered();
+    return new Promise(resolve => { finish = resolve; });
+  } });
+  const path = 'src/main.ts';
+  const { version } = await h.call('source', { path });
+  const pending = h.call('hover', { path, version, line: '0', character: '9' });
+  await started;
+  await fs.appendFile(join(h.root, path), '// Different source\n');
+  finish({ kind: 'hover', hover: { contents: 'Stale documentation' } });
+  assert.equal((await pending).code, 'SOURCE_CHANGED');
+});
+
+test('the compiler keeps separate Promise declarations and identifies standard-library files', async t => {
+  const h = await fixture(t);
+  const path = 'src/promise.ts';
+  await fs.writeFile(join(h.root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022' } }));
+  await fs.writeFile(join(h.root, path), 'export type Pending = Promise<string>;\n');
+  const { version } = await h.call('source', { path });
+  const result = await h.call('definition', { path, version, line: '0', character: '24' });
+  assert.equal(result.status, 200);
+  assert.ok(result.targets.length > 1);
+  assert.ok(result.targets.every(target => target.standardLibrary && /lib\..*\.d\.ts$/.test(target.displayPath)));
+});
+
+test('hover identifies built-ins and preserves examples for same-named project symbols', async t => {
+  const h = await fixture(t);
+  const path = 'src/async.ts';
+  const lines = [
+    'export const result = Promise.all([1, 2]);',
+    'export type Pending = Promise<number[]>;',
+    'export function project() {',
+    '  /** Project-level helper.',
+    '   * @example',
+    '   * ```ts',
+    '   * Promise(10);',
+    '   * ```',
+    '   */',
+    '  function Promise(n: number) { return n; }',
+    '  return Promise(10);',
+    '}',
+  ];
+  await fs.writeFile(join(h.root, path), lines.join('\n') + '\n');
+  const { version } = await h.call('source', { path });
+  const hover = async (line, name) => {
+    const result = await h.call('hover', { path, version, line: String(line), character: String(lines[line].indexOf(name)) });
+    assert.equal(result.status, 200, JSON.stringify(result));
+    return result.hover;
+  };
+  assert.equal((await hover(0, 'Promise')).standardLibrary, 'Promise');
+  assert.equal((await hover(0, 'all')).standardLibrary, 'PromiseConstructor.all');
+  assert.equal((await hover(1, 'Promise')).standardLibrary, 'Promise');
+  const project = await hover(10, 'Promise');
+  assert.equal(project.standardLibrary, undefined);
+  assert.equal(project.documentation, 'Project-level helper.');
+  assert.deepEqual(project.examples, ['```ts\nPromise(10);\n```']);
+});
+
 test('saving an ignored .env file uses the registered workspace and rejects stale or denied writes', async t => {
   const h = await fixture(t);
   const path = '.env', file = join(h.root, path), outside = join(h.base, 'outside.txt');
