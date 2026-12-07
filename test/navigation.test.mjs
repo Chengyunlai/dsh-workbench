@@ -43,6 +43,66 @@ test('interface method navigation leads to its contextual factory implementation
   assert.equal(usage.implementation, undefined);
 });
 
+test('interface member navigation includes frozen factory methods even when the LSP finds only tests', async t => {
+  let root;
+  const h = await fixture(t, { query: async request => {
+    const definition = request.operation === 'goToDefinition';
+    assert.equal(request.operation, definition ? 'goToDefinition' : 'goToImplementation');
+    const path = definition ? 'src/adapter.ts' : 'src/adapter.test.ts';
+    return { kind: 'locations', locations: [{ uri: pathToFileURL(join(root, path)).href,
+      range: { start: { line: 0, character: definition ? 27 : 0 }, end: { line: 0, character: definition ? 33 : 1 } } }] };
+  } });
+  root = h.root;
+  const path = 'src/adapter.ts';
+  const files = {
+    'src/adapter.ts': 'export interface Adapter { decode(body: string): string }\n',
+    'src/factory.ts': "import type { Adapter } from './adapter.js';\nexport function createAdapter(): Adapter {\n  return Object.freeze({ decode(body: string) { return body; } });\n}\n",
+    'src/adapter.test.ts': "import type { Adapter } from './adapter.js';\nexport const mock: Adapter = { decode(body) { return body; } };\n",
+    'src/decoy.ts': 'interface DifferentAdapter { decode(body: string): string }\nfunction decoy(): DifferentAdapter { return Object.freeze({ decode(body: string) { return body; } }); }\n',
+  };
+  for (const [name, text] of Object.entries(files)) await fs.writeFile(join(root, name), text);
+  const { version } = await h.call('source', { path });
+  const character = files[path].indexOf('decode');
+  for (const kind of [undefined, 'implementation']) {
+    const result = await h.call('definition', { path, version, line: 0, character, ...(kind ? { kind } : {}) });
+    assert.equal(result.status, 200, JSON.stringify(result));
+    assert.equal(result.implementation, true);
+    assert.deepEqual(result.targets, [{ path: 'src/factory.ts', line: 2, character: 25 }]);
+  }
+  const { nodes } = await h.call('classes.typescript', { path });
+  const factory = nodes.find(node => node.name === 'createAdapter');
+  assert.deepEqual(factory.methods.map(method => method.name), ['decode']);
+});
+
+test('signature help reads unsaved call arguments and shows defaults and documentation', async t => {
+  const h = await fixture(t);
+  const path = 'src/main.ts';
+  const body = "import { createModel } from './model.js';\nawait createModel";
+  await fs.writeFile(join(h.root, path), body);
+  await fs.writeFile(join(h.root, 'src/model.ts'), [
+    'type CreateModelOptions = { verbose?: boolean };',
+    '/** Create a model port.',
+    ' * @param options - Optional adapter configuration.',
+    ' * @param retries - Maximum retries.',
+    ' */',
+    'export async function createModel(options: CreateModelOptions = {}, retries = 2) {}',
+  ].join('\n'));
+  const { version } = await h.call('source', { path });
+  const hint = (suffix, base = version) => h.call('signatureHelp', {
+    path, version: base, line: '1', character: String(('await createModel' + suffix).length),
+  }, { method: 'POST', body: JSON.stringify({ text: body + suffix }) });
+  const first = await hint('(');
+  assert.equal(first.status, 200, JSON.stringify(first));
+  assert.equal(first.signature.argument, 0);
+  assert.deepEqual(first.signature.parameters, ['options: CreateModelOptions = {}', 'retries: number = 2']);
+  assert.match(first.signature.parameterDocumentation, /Optional adapter configuration/);
+  const second = await hint('({}, ');
+  assert.equal(second.signature.argument, 1);
+  assert.match(second.signature.parameterDocumentation, /Maximum retries/);
+  assert.equal((await hint('({}, ', 'stale')).code, 'SOURCE_CHANGED');
+  assert.equal((await h.call('source', { path })).text, body);
+});
+
 test('TypeScript call sequences follow resolved workspace implementations in call order', async t => {
   const h = await fixture(t);
   const entry = 'src/entry.ts', helper = 'src/helper.ts';

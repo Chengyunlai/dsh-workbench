@@ -1,3 +1,4 @@
+import { createSignatureHelp } from './signature-help-client.js';
 /** Continuous, read-only source editor with JetBrains-style pointer and keyboard navigation. */
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, Decoration, WidgetType, gutter, GutterMarker, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip, tooltips, closeHoverTooltips, hasHoverTooltips, activateHover } from '@codemirror/view';
@@ -421,6 +422,10 @@ export function createSourceEditor(parent, options) {
     const line = state.doc.line(Math.min(Math.max(1, position.line + 1), state.doc.lines));
     return line.from + Math.min(Math.max(0, position.character ?? 0), line.length);
   };
+  const signatures = createSignatureHelp({
+    eligible: options.canShowSignature, query: options.onSignatureHelp,
+    positionAt, label: options.signatureLabel, errorLabel: options.signatureError, localShortcut: options.localSignatureShortcut,
+  });
   const define = (view, kind) => {
     const head = view.state.selection.main.head, word = wordAt(view.state, head);
     return word ? options.onDefinition(positionAt(view, Math.min(head, word.to - 1)), kind) !== false : !kind;
@@ -465,10 +470,11 @@ export function createSourceEditor(parent, options) {
     search({ top: true }),
     keymap.of(searchKeymap.filter(binding => ['Mod-f', 'Mod-g', 'Mod-Shift-g', 'F3', 'Shift-F3', 'Escape'].includes(binding.key))),
     syntaxHighlighting(sourceHighlighting), sourceLanguage(path),
-    linkField,
+    linkField, signatures.extension,
     Prec.highest(keymap.of([
       { key: 'Mod-s', run: () => { if (!writable) return false; options.onSave?.(); return true; }, stopPropagation: true },
       { key: 'Escape', run: view => {
+        if (signatures.close(view)) return true;
         if (view.state.field(changePreviewField).size) { options.onCloseGitChange(); return true; }
         if (!hasHoverTooltips(view.state)) return false;
         view.dispatch({ effects: closeHoverTooltips }); return true;
@@ -666,13 +672,18 @@ export function createSourceEditor(parent, options) {
       view.dispatch({ changes: { from, to, insert }, selection: { anchor: from } });
       view.focus();
     },
-    setVersion: version => { sourceVersion = version; },
+    setVersion: version => {
+      if (sourceVersion !== version) signatures.cancel();
+      sourceVersion = version;
+    },
     setWritable: enabled => {
       if (writable === enabled) return;
       writable = enabled;
       view.dispatch({ effects: editability.reconfigure(editingExtensions(enabled)) });
     },
-    setSource: (source, position) => { clearTimeout(hoverTimer); hoverTarget = null; sourceVersion = source.version; view.setState(createState(source.text, source.path)); restoreFolds(position); reveal(position, true); },
+    showSignatureHelp: () => signatures.show(view),
+    hasSignatureContext: () => signatures.inContext(view),
+    setSource: (source, position) => { signatures.cancel(); clearTimeout(hoverTimer); hoverTarget = null; sourceVersion = source.version; view.setState(createState(source.text, source.path)); restoreFolds(position); reveal(position, true); },
     snapshot: () => {
       const ranges = [];
       foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => ranges.push({ from, to }));
@@ -684,6 +695,6 @@ export function createSourceEditor(parent, options) {
     measure: () => view.requestMeasure(),
     anchor: () => { const box = view.coordsAtPos(view.state.selection.main.head); return { x: box?.left ?? parent.getBoundingClientRect().left, y: box?.bottom ?? parent.getBoundingClientRect().top }; },
     lineLength: number => number < 1 || number > view.state.doc.lines ? null : view.state.doc.line(number).length,
-    destroy: () => { clearTimeout(hoverTimer); document.removeEventListener('pointerdown', dismiss, true); view.destroy(); },
+    destroy: () => { signatures.cancel(); clearTimeout(hoverTimer); document.removeEventListener('pointerdown', dismiss, true); view.destroy(); },
   };
 }

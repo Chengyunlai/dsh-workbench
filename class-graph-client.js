@@ -1,3 +1,4 @@
+import { createDiagramZoom } from './diagram-zoom.js';
 import { Graph, layout as arrange } from '@dagrejs/dagre';
 import { classGlyph, createClassHierarchyUI } from './class-hierarchy-client.js';
 
@@ -130,6 +131,7 @@ export function classGraphLayout(graph, focus) {
 export function createClassGraphUI(React, api) {
   const h = React.createElement, { useState, useEffect, useLayoutEffect, useRef, useMemo } = React;
   const ClassHierarchy = createClassHierarchyUI(React);
+  const useDiagramZoom = createDiagramZoom(React);
   return function ClassGraphWindow({ cwd, seed, currentPath, files, external, dock, onDock, onOpen, onClose, t }) {
     const [graph, setGraph] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
     const [includeTestsAndExamples, setIncludeTestsAndExamples] = useState(false);
@@ -142,7 +144,7 @@ export function createClassGraphUI(React, api) {
     const language = t('classes.language.' + (context.language ?? 'other'));
     const title = context.language ? t('classes.languageTitle', { language }) : t('classes.title');
     const modeId = React.useId();
-    const root = useRef(null), scroll = useRef(null), opening = useRef(null), jumpFocus = useRef(null);
+    const root = useRef(null), scroll = useRef(null), canvas = useRef(null), opening = useRef(null), jumpFocus = useRef(null);
     const changeMode = value => { setMode(value); try { window.localStorage.setItem('dsh.workbench.classView', value); } catch (error) { setError(t('classes.viewUnsaved')); } };
     useEffect(() => { root.current?.focus(); return () => opening.current?.abort(); }, []);
     useEffect(() => {
@@ -191,7 +193,7 @@ export function createClassGraphUI(React, api) {
       const element = scroll.current;
       if (!layout || !element) return;
       const fit = () => {
-        if (!element.clientWidth || !element.clientHeight) return;
+        if (!element.clientWidth || !element.clientHeight || pinch.current) return;
         if (autoFit) {
           const value = Math.max(.1, Math.min(1, (element.clientWidth - 16) / layout.width, (element.clientHeight - 16) / layout.height));
           setZoom(Math.floor(value * 100) / 100);
@@ -205,6 +207,7 @@ export function createClassGraphUI(React, api) {
       return () => observer.disconnect();
     // Selecting a visible card must not move it between the two clicks of a double-click.
     }, [graph, componentKey, autoFit, dock, zoom, mode]);
+    const pinch = useDiagramZoom(scroll, canvas, zoom, value => { setAutoFit(false); setZoom(value); }, Boolean(layout && context.supported), .1);
     const show = (id, reveal = true) => {
       setFocus(id);
       if (reveal) {
@@ -235,7 +238,7 @@ export function createClassGraphUI(React, api) {
       } catch (error) { if (!controller.signal.aborted) setError(t('classes.failed', { message: error.message })); }
     };
     const pan = event => {
-      if (event.button !== 0 || event.target.closest('.jb-class-card,button')) return;
+      if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('.jb-class-card,button')) return;
       const element = scroll.current, start = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
       element.setPointerCapture(event.pointerId);
       const move = e => { element.scrollLeft = start.left - e.clientX + start.x; element.scrollTop = start.top - e.clientY + start.y; };
@@ -281,7 +284,7 @@ export function createClassGraphUI(React, api) {
       !context.supported ? h('div', { className: 'jb-class-unavailable', role: 'status' }, t(context.source === 'loading' ? 'classes.detecting' : context.source === 'external' ? 'classes.externalUnsupported' : context.source === 'mixed' ? 'classes.mixedUnsupported' : context.language ? context.source === 'file' ? 'classes.unsupportedFile' : 'classes.unsupportedProject' : 'classes.chooseSource', { language })) :
       mode === 'tree' && selection ? h(ClassHierarchy, { panelId: modeId + '-panel', labelId: modeId + '-tree', selection, expansion, onExpansion: setExpansion, focus, revealKey: treeReveal, onOpen: jump, t }) :
       h('div', { className: 'jb-class-viewport', id: modeId + '-panel', role: 'tabpanel', 'aria-labelledby': modeId + '-graph', ref: scroll, onPointerDown: pan }, layout ? h('div', { className: 'jb-class-stage', style: { width: layout.width * zoom, height: layout.height * zoom } },
-        h('div', { className: 'jb-class-canvas', style: { width: layout.width, height: layout.height, transform: `scale(${zoom})` } },
+        h('div', { ref: canvas, className: 'jb-class-canvas', style: { width: layout.width, height: layout.height, transform: `scale(${zoom})` } },
           h('svg', { width: layout.width, height: layout.height, 'aria-hidden': true, className: 'jb-class-links' }, ...layout.edges.map(edge => {
             const parent = positioned.get(edge.to), dependency = edge.kind === 'dependency';
             const points = dependency ? edge.points : [...edge.points].reverse();
@@ -309,7 +312,7 @@ export function createClassGraphUI(React, api) {
                 h('span', { className: 'jb-class-method-symbol', 'aria-hidden': true }, 'f'),
                 h('span', { className: 'jb-class-method-name' }, field.name),
                 h('span', { className: 'jb-class-return' }, field.annotation))),
-              ...node.methods.map(method => h('button', { key: method.name + ':' + method.line, type: 'button', onClick: () => jump(node, method), title: `${method.name}(${method.parameters ?? ''})${method.returns ? ' → ' + method.returns : ''}`, 'data-abstract': node.abstractMethods.includes(method.name) },
+              ...node.methods.map(method => h('button', { key: method.name + ':' + method.line + ':' + method.character, type: 'button', onClick: () => jump(node, method), title: `${method.name}(${method.parameters ?? ''})${method.returns ? ' → ' + method.returns : ''}`, 'data-abstract': node.abstractMethods.includes(method.name) },
               h('span', { className: 'jb-class-method-symbol', 'aria-hidden': true }, node.overrides.includes(method.name) ? '↥' : 'm'),
               h('span', { className: 'jb-class-method-name' }, method.name, h('span', { className: 'jb-class-parameters' }, '(' + (method.parameters ?? '') + ')')),
               method.returns ? h('span', { className: 'jb-class-return' }, method.returns) : null))),

@@ -32,11 +32,12 @@ function implementationEvidence(expression, context, visited = new Set()) {
   const { checker, program, owner, contract } = context;
   const value = unwrap(expression);
   if (!value) return null;
-  if (ts.isObjectLiteralExpression(value)) return checker.isTypeAssignableTo(checker.getTypeAtLocation(value), contract) ? new Set() : null;
+  if (ts.isObjectLiteralExpression(value)) return checker.isTypeAssignableTo(checker.getTypeAtLocation(value), contract)
+    ? { objects: new Set([value]), locals: new Set() } : null;
   if (ts.isConditionalExpression(value)) {
     const yes = implementationEvidence(value.whenTrue, context, new Set(visited));
     const no = yes && implementationEvidence(value.whenFalse, context, visited);
-    return no && new Set([...yes, ...no]);
+    return no && { objects: new Set([...yes.objects, ...no.objects]), locals: new Set([...yes.locals, ...no.locals]) };
   }
   if (ts.isIdentifier(value)) {
     const declaration = checker.getSymbolAtLocation(value)?.valueDeclaration;
@@ -44,7 +45,7 @@ function implementationEvidence(expression, context, visited = new Set()) {
       && declaration.getSourceFile() === owner.getSourceFile() && declaration.pos >= owner.pos && declaration.end <= owner.end && !visited.has(declaration)) {
       visited.add(declaration);
       const evidence = implementationEvidence(declaration.initializer, context, visited);
-      evidence?.add(declaration);
+      evidence?.locals.add(declaration);
       return evidence;
     }
   }
@@ -65,8 +66,9 @@ function factoryEvidence(body, evidenceFor) {
     if (ts.isReturnStatement(node)) {
       const evidence = evidenceFor(node.expression);
       if (!evidence) return;
-      produced ??= new Set();
-      for (const declaration of evidence) produced.add(declaration);
+      produced ??= { objects: new Set(), locals: new Set() };
+      for (const object of evidence.objects) produced.objects.add(object);
+      for (const declaration of evidence.locals) produced.locals.add(declaration);
     } else ts.forEachChild(node, visit);
   };
   ts.forEachChild(body, visit);
@@ -78,6 +80,62 @@ function objectAnnotation(declaration) {
   let expression = declaration.initializer;
   while (expression && ts.isParenthesizedExpression(expression)) expression = expression.expression;
   return expression && ts.isSatisfiesExpression(expression) ? expression.type : undefined;
+}
+
+function objectCandidate(declaration) {
+  if (ts.isFunctionDeclaration(declaration) && declaration.name && declaration.body && declaration.type) {
+    return { declaration, name: declaration.name, factory: declaration, type: declaration.type };
+  }
+  if (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) && declaration.initializer) {
+    const value = unwrap(declaration.initializer);
+    const factory = ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : null;
+    const type = factory ? factory.type : objectAnnotation(declaration);
+    if (type) return { declaration, name: declaration.name, factory, type, value };
+  }
+  return null;
+}
+
+function candidateEvidence(candidate, checker, program, contract) {
+  const { factory, declaration, value } = candidate;
+  const evidenceFor = expression => implementationEvidence(expression, { checker, program, owner: factory ?? declaration, contract });
+  return factory ? factoryEvidence(factory.body, evidenceFor) : evidenceFor(value);
+}
+
+/** Find members of returned or annotated objects that implement the selected interface member.
+ * @param program - Workspace compiler program.
+ * @param sources - Workspace source files to inspect for implementations.
+ * @param token - Declaration or usage of the requested interface member.
+ * @returns Compiler-style definition locations for the members proved by object construction.
+ */
+export function interfaceObjectMemberImplementations(program, sources, token) {
+  const checker = program.getTypeChecker();
+  const symbol = checker.getSymbolAtLocation(token);
+  const declarations = symbol?.declarations?.filter(node =>
+    (ts.isMethodSignature(node) || ts.isPropertySignature(node)) && ts.isInterfaceDeclaration(node.parent));
+  if (!declarations?.length) return [];
+  const key = symbol.getName(), matching = new Set(declarations), locations = [];
+  const visit = node => {
+    const candidate = objectCandidate(node);
+    if (candidate) {
+      const contract = checker.getTypeFromTypeNode(candidate.type);
+      const property = checker.getPropertyOfType(contract, key);
+      if (property?.declarations?.some(declaration => matching.has(declaration))) {
+        const evidence = candidateEvidence(candidate, checker, program, contract);
+        for (const object of evidence?.objects ?? []) {
+          const member = checker.getPropertyOfType(checker.getTypeAtLocation(object), key)?.valueDeclaration;
+          if (member?.parent !== object || !member.name) continue;
+          const target = ts.isShorthandPropertyAssignment(member) ? checker.getShorthandAssignmentValueSymbol(member)?.valueDeclaration : member;
+          const name = target?.name ?? member.name;
+          const source = name.getSourceFile();
+          const start = name.getStart(source);
+          locations.push({ fileName: source.fileName, textSpan: { start, length: name.end - start } });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const source of sources) ts.forEachChild(source, visit);
+  return locations;
 }
 
 function usedInterfaceParameters(factory, checker, targets) {
@@ -137,13 +195,9 @@ export function buildTypeScriptClassGraph(program, inputs, maxNodes) {
           : declaration.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.AbstractKeyword) ? 'abstract' : 'class';
         const node = add(source, input, declaration, declaration.name, kind, declaration.members);
         if (node) { declared.set(declaration, node); heritage.push({ declaration, node }); }
-      } else if (ts.isFunctionDeclaration(declaration) && declaration.name && declaration.body && declaration.type) {
-        values.push({ declaration, name: declaration.name, source, input, factory: declaration, type: declaration.type });
-      } else if (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) && declaration.initializer) {
-        const value = unwrap(declaration.initializer);
-        const factory = ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : null;
-        const type = factory ? factory.type : objectAnnotation(declaration);
-        if (type) values.push({ declaration, name: declaration.name, source, input, factory, type, value });
+      } else {
+        const candidate = objectCandidate(declaration);
+        if (candidate) values.push({ ...candidate, source, input });
       }
       ts.forEachChild(declaration, visit);
     };
@@ -166,21 +220,22 @@ export function buildTypeScriptClassGraph(program, inputs, maxNodes) {
     }
   }
   const represented = new Map();
-  for (const { declaration, source, input, name, factory, type, value } of values) {
+  for (const candidate of values) {
+    const { declaration, source, input, name, factory, type } = candidate;
     const contract = checker.getTypeFromTypeNode(type);
     const interfaces = targets(contract).filter(node => node.kind === 'interface' && !represented.get(declaration)?.has(node.id));
     if (!interfaces.length) continue;
-    const evidenceFor = expression => implementationEvidence(expression, { checker, program, owner: factory ?? declaration, contract });
-    const evidence = factory ? factoryEvidence(factory.body, evidenceFor) : evidenceFor(value);
+    const evidence = candidateEvidence(candidate, checker, program, contract);
     if (!evidence) continue;
-    const node = add(source, input, declaration, name, factory ? 'factoryImplementation' : 'objectImplementation');
+    const node = add(source, input, declaration, name, factory ? 'factoryImplementation' : 'objectImplementation',
+      [...new Set([...evidence.objects].flatMap(object => [...object.properties]))]);
     if (!node) continue;
     for (const target of interfaces) link(node, target, 'implements');
     if (!factory) continue;
     for (const [dependency, parameters] of usedInterfaceParameters(factory, checker, targets)) {
       link(node, dependency, 'dependency', parameters);
     }
-    for (const local of evidence) {
+    for (const local of evidence.locals) {
       const types = represented.get(local) ?? new Set();
       for (const target of interfaces) types.add(target.id);
       represented.set(local, types);
