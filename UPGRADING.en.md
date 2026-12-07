@@ -1,5 +1,9 @@
 # Upgrade the development workbench
 
+## 1.10.0
+
+Use Ask about selection to send code and a question to the current conversation in the workspace. Enter sends and Shift+Enter inserts a newline. Node.js and TypeScript debugging shows raw output as it arrives, with collapsible JSON and a raw text view. The file tree groups folders, files, and dot entries at the root and sorts nested entries together by name.
+
 ## 1.6.8
 
 JavaScript, TypeScript, and Java `/** … */` documentation comments highlight inline code, fenced code blocks, emphasis, links, and tags such as `@param`. Source and Git diffs share the same highlighting.

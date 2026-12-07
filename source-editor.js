@@ -1,7 +1,7 @@
 import { createSignatureHelp } from './signature-help-client.js';
 /** Continuous, read-only source editor with JetBrains-style pointer and keyboard navigation. */
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
-import { EditorView, Decoration, WidgetType, gutter, GutterMarker, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip, tooltips, closeHoverTooltips, hasHoverTooltips, activateHover } from '@codemirror/view';
+import { EditorView, Decoration, WidgetType, gutter, GutterMarker, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip, showTooltip, tooltips, closeHoverTooltips, hasHoverTooltips, activateHover } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { highlightSelectionMatches, search, searchKeymap, openSearchPanel } from '@codemirror/search';
 import { LanguageSupport, StreamLanguage, syntaxTree, syntaxHighlighting, bracketMatching, foldGutter, foldKeymap, foldEffect, unfoldEffect, foldedRanges } from '@codemirror/language';
@@ -457,6 +457,22 @@ export function createSourceEditor(parent, options) {
     EditorState.readOnly.of(!enabled), EditorView.editable.of(enabled),
     EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': options.label, 'aria-readonly': String(!enabled) }),
   ];
+  const questionButton = options.onQuestion ? showTooltip.compute(['selection', 'doc'], state => {
+    const { from, to } = state.selection.main;
+    if (from === to || !state.sliceDoc(from, to).trim() || !options.canAskQuestion()) return null;
+    return { pos: to, above: true, create() {
+      const dom = document.createElement('button');
+      dom.className = 'jb-question-trigger';
+      dom.type = 'button';
+      dom.textContent = options.questionLabel;
+      dom.addEventListener('mousedown', event => event.preventDefault());
+      dom.addEventListener('click', () => {
+        const rect = dom.getBoundingClientRect();
+        options.onQuestion({ x: rect.left, y: rect.bottom + 4 });
+      });
+      return { dom };
+    } };
+  }) : [];
   const createState = (text, path) => EditorState.create({ doc: text, extensions: [
     editability.of(editingExtensions(writable)), wrapping.of(wrapped ? EditorView.lineWrapping : []), EditorState.tabSize.of(2), history(),
     EditorState.phrases.of(options.foldPhrases),
@@ -470,7 +486,7 @@ export function createSourceEditor(parent, options) {
     search({ top: true }),
     keymap.of(searchKeymap.filter(binding => ['Mod-f', 'Mod-g', 'Mod-Shift-g', 'F3', 'Shift-F3', 'Escape'].includes(binding.key))),
     syntaxHighlighting(sourceHighlighting), sourceLanguage(path),
-    linkField, signatures.extension,
+    linkField, signatures.extension, questionButton,
     Prec.highest(keymap.of([
       { key: 'Mod-s', run: () => { if (!writable) return false; options.onSave?.(); return true; }, stopPropagation: true },
       { key: 'Escape', run: view => {

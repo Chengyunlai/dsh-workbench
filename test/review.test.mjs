@@ -48,7 +48,7 @@ function harness({ accepted = true, promptError = null, tree = {}, cardsDir } = 
   const creates = [], prompts = [];
   apply({
     effect: () => {},
-    workspaceRegistry: { list: async () => [{ id: 'workspace-demo', path: WORKSPACE }] },
+    workspaceRegistry: { list: async () => [{ id: 'workspace-demo', path: WORKSPACE, sessionIds: ['session-current'] }] },
     sessionController: {
       create: async (request) => { creates.push(request); return { sessionId: request.sessionId }; },
       prompt: async (request) => { prompts.push(request); if (promptError) throw promptError; return { accepted }; },
@@ -128,6 +128,35 @@ test('task dispatch creates a distinct workspace conversation with a server-comp
     'Fix the null check\n\n```diff\n- const name = null;\n+ const name = user.name;\n```\n\n---\n任务来源：工作台 · git.diff · src/main.ts',
   );
   assert.equal(h.prompts[1].content[0].text, 'Explain this file');
+});
+
+test('quick questions append to the selected workspace conversation without creating a conversation', async () => {
+  const h = harness();
+  const question = { cwd: WORKSPACE, intent: 'question', text: '这个定义有什么用？',
+    target: { tag: '源码', path: 'src/main.ts' }, code: ['export interface ProductInput {', '  readonly productId: string;', '  // ```', '}'] };
+  const result = await h.dispatch({ ...question, sessionId: 'session-current' });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { ok: true, sessionId: 'session-current', created: false });
+
+  const followUp = await h.dispatch({ ...question, sessionId: 'session-current', text: '可以怎么修改？' });
+  assert.equal(followUp.status, 200);
+  assert.deepEqual(h.prompts.map(prompt => prompt.sessionId), ['session-current', 'session-current']);
+  assert.equal(h.prompts[0].mode, 'queue');
+  const prompt = h.prompts[0].content[0].text;
+  assert.ok(prompt.startsWith('这个定义有什么用？\n\n'));
+  assert.ok(prompt.includes('\n````\nexport interface ProductInput {\n  readonly productId: string;\n  // ```\n}\n````\n'));
+  assert.match(prompt, /src\/main\.ts/);
+  assert.doesNotMatch(prompt, /\.dsh\/cards/);
+
+  const absent = await h.dispatch(question);
+  assert.equal(absent.status, 400);
+  const different = await h.dispatch({ ...question, sessionId: 'session-elsewhere' });
+  assert.equal(different.status, 409);
+  assert.equal((await different.json()).code, 'QUESTION_WORKSPACE_MISMATCH');
+  const missing = await h.dispatch({ cwd: WORKSPACE, sessionId: 'session-current', intent: 'question', text: 'Missing selection' });
+  assert.equal(missing.status, 400);
+  assert.deepEqual(h.creates, []);
+  assert.equal(h.prompts.length, 2);
 });
 
 test('explain dispatch assigns one card path per conversation in the configured directory', async () => {

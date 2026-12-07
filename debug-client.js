@@ -1,3 +1,5 @@
+import { createDebugOutput } from './debug-output.js';
+
 /** React debug state and tree views, kept separate from file navigation and Git selection. */
 /**
  * Create stable client components sharing the host's React instance and authenticated API helper.
@@ -8,6 +10,7 @@
  */
 export function createDebugUI(React, api, { createPortal, usePopupDismiss }) {
   const h = React.createElement;
+  const ProgramOutput = createDebugOutput(React);
   const { useState, useEffect, useRef, useId } = React;
   const active = session => Boolean(session?.id && session.state !== 'ended');
   const enabled = (session, name) => name === 'stop' ? active(session) : name === 'pause' ? session?.state === 'running' : session?.state === 'paused';
@@ -62,11 +65,21 @@ export function createDebugUI(React, api, { createPortal, usePopupDismiss }) {
       let cancelled = false, timer, controller;
       const poll = async () => {
         controller = new AbortController();
+        const current = refs.current.session;
+        const query = new URLSearchParams({ cwd, id: session.id });
+        const wait = current?.id === session.id && current.waitForRevision;
+        if (wait) query.set('after', String(current.revision));
+        let delay = 600;
         try {
-          const data = await api(`/api/git.debug.status?${new URLSearchParams({ cwd, ...(session?.id ? { id: session.id } : {}) })}`, { signal: controller.signal });
-          if (!cancelled && data.id && data.revision !== refs.current.session?.revision) update(data);
-        } catch (error) { if (!cancelled) setError(t('debug.failed', { message: error.message })); }
-        if (!cancelled) timer = setTimeout(poll, 600);
+          const data = await api(`/api/git.debug.status?${query}`, { signal: controller.signal });
+          if (cancelled) return;
+          if (data.id && (data.id !== current?.id || data.revision !== refs.current.session?.revision)) update(data);
+          if (data.state === 'ended') return;
+          delay = wait && data.waitForRevision ? 0 : data.state === 'running' ? 100 : 600;
+        } catch (error) {
+          if (!cancelled) setError(t('debug.failed', { message: error.message }));
+        }
+        if (!cancelled) timer = setTimeout(poll, delay);
       };
       if (session?.id && session.state !== 'ended') poll();
       else if (!session) {
@@ -341,7 +354,7 @@ export function createDebugUI(React, api, { createPortal, usePopupDismiss }) {
             !selectedScopes ? h('div', { className: 'jb-debug-placeholder', role: 'status' }, t('loading')) : null,
             selectedScopes && !selectedScopes.error && !selectedScopes.scopes?.length ? h('div', { className: 'jb-debug-placeholder' }, t('debug.noVariables')) : null,
             ...(selectedScopes?.scopes ?? []).map((scope, index) => h(VariableTree, { key: scope.variablesReference, debug, reference: scope.variablesReference, title: scope.name, defaultOpen: index === 0, t }))))) : null,
-      session?.output ? h('details', { open: true, className: 'jb-debug-section jb-debug-output' }, h('summary', null, t('debug.output')), h('pre', null, session.output)) : null));
+      session?.output ? h(ProgramOutput, { key: session.id, output: session.output, t }) : null));
   }
   return { useDebugger, DebugPane, EvaluationDialog, DebugHover, controlItems };
 }

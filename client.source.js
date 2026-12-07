@@ -85,6 +85,12 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------------- i18n
     const en = {
+      'question.open': 'Ask about selection', 'question.placeholder': 'What would you like to understand?',
+      'question.cancel': 'Cancel', 'question.sending': 'Sending…', 'question.failed': 'Could not send question: {message}',
+      'question.large': 'Select up to 65,536 characters to ask about.',
+      'question.noConversation': 'Open a conversation before sending a question.',
+      'question.workspaceMismatch': 'Switch to a conversation in this workspace and try again.',
+      'question.admission': 'Check the current conversation before sending again. Delivery could not be confirmed.',
       'debug.inspect': 'Inspect variable value', 'debug.hoverMissing': 'Not exposed in the selected frame', 'debug.hoverLimited': 'Variable limit reached; use Evaluate expression', 'debug.hoverInvalid': 'Invalid variable response', 'debug.hoverFailed': 'Could not inspect this variable: {message}',
       'debug.typeDefinition': 'Go to source type definition', 'debug.typeMissing': 'No source type definition found',
       "tree.locate": "Locate current file",
@@ -254,6 +260,8 @@ window.__ModuleLoader__.load({
       "debug.continue": "Resume program", "debug.executionFrame": "Execution frame", "debug.external": "External source",
       "debug.variables": "Variables",
       "debug.output": "Program output",
+      "debug.rawOutput": "Raw text",
+      "debug.jsonMore": "Show more",
       "debug.fullPath": "Full path", "debug.noVariables": "No variables in this scope",
       'document.preview': 'Reading preview', 'document.source': 'Source', 'document.mode': 'Document view',
       'document.metadataTags': 'Tags', 'document.metadataKind': 'Type', 'document.metadataSource': 'Source',
@@ -440,6 +448,12 @@ window.__ModuleLoader__.load({
       'status.untracked': 'Untracked',
     };
     const zh = {
+      'question.open': '问一下', 'question.placeholder': '想了解这段代码的什么？',
+      'question.cancel': '取消', 'question.sending': '发送中…', 'question.failed': '提问失败：{message}',
+      'question.large': '请选中不超过 65,536 个字符的代码。',
+      'question.noConversation': '请先打开一个对话再发送。',
+      'question.workspaceMismatch': '请切换到当前工作区的对话后重试。',
+      'question.admission': '暂时无法确认是否送达，请先查看当前对话再重发。',
       'debug.inspect': '查看变量值', 'debug.hoverMissing': '当前栈帧未提供此变量', 'debug.hoverLimited': '已达到变量读取上限，请使用计算表达式', 'debug.hoverInvalid': '变量响应无效', 'debug.hoverFailed': '无法读取此变量：{message}',
       'debug.typeDefinition': '跳转到源码类型定义', 'debug.typeMissing': '未找到源码中的类型定义',
       "tree.locate": "定位当前文件",
@@ -609,6 +623,8 @@ window.__ModuleLoader__.load({
       "debug.continue": "继续运行", "debug.executionFrame": "当前执行帧", "debug.external": "工作区外源码",
       "debug.variables": "变量",
       "debug.output": "程序输出",
+      "debug.rawOutput": "原始文本",
+      "debug.jsonMore": "显示更多",
       "debug.fullPath": "完整路径", "debug.noVariables": "此作用域没有变量",
       'document.preview': '阅读预览', 'document.source': '源码', 'document.mode': '文档视图',
       'document.metadataTags': '标签', 'document.metadataKind': '类型', 'document.metadataSource': '来源',
@@ -859,6 +875,21 @@ window.__ModuleLoader__.load({
 .jb-debug-sections{min-height:0;flex:1;overflow:auto}
 .jb-debug-section{min-width:0;border-top:1px solid ${C.border};margin-top:4px}
 .jb-debug-section>summary{position:sticky;top:0;z-index:1;background:${C.toolbar};font-weight:500;min-height:24px}
+.jb-debug-output-raw{float:right;margin-inline-start:6px}
+.jb-debug-json-button{border:1px solid ${C.border};border-radius:4px;background:${C.panel};color:${C.text};padding:0 6px;font:inherit;font-size:12px;line-height:20px;cursor:pointer}
+.jb-debug-json-button:hover,.jb-debug-json-button[aria-pressed=true]{background:${C.hover}}
+.jb-debug-json-button:focus-visible,.jb-debug-json-group>summary:focus-visible{outline:2px solid ${C.accent};outline-offset:-2px}
+.jb-debug-json-record{margin:2px 8px 6px;border:1px solid ${C.border};border-radius:4px;color:${C.text};background:${C.bg};font:12px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;user-select:text;overflow-wrap:anywhere}
+.jb-debug-json-group>summary{cursor:pointer;padding:0 6px}
+.jb-debug-json-record>.jb-debug-json-group>summary{background:${C.panel};padding-block:3px}
+.jb-debug-json-group>summary:hover{background:${C.hover}}
+.jb-debug-json-children{margin-inline-start:12px;padding-inline-start:6px;border-inline-start:1px solid ${C.border}}
+.jb-debug-json-value{padding-inline:6px;white-space:pre-wrap}
+.jb-debug-json-key{color:${C.syntax.property}}
+.jb-debug-json-preview{color:${C.textDim}}
+.jb-debug-json-value [data-json-kind=string]{color:${C.syntax.string}}
+.jb-debug-json-value [data-json-kind=number]{color:${C.syntax.number}}
+.jb-debug-json-value [data-json-kind=keyword]{color:${C.syntax.keyword}}
 .jb-debug-count{margin-left:8px;font-weight:400;color:${C.textDim};font-size:12px}
 .jb-debug-placeholder{padding:4px 8px;color:${C.textDim};font:12px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .jb-debug-toolbar{position:sticky;top:-8px;z-index:2;display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:2px;margin:-8px -8px 8px;padding:6px 8px;background:${C.panel};border-bottom:1px solid ${C.border}}
@@ -1118,6 +1149,16 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-symbol-hover .jb-syntax-' 
 .jb-git-preview :is(.jb-dline-num,.jb-dline-num2){width:30px;padding-right:5px}
 .jb-git-preview .jb-dline-text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .jb-goto{width:320px;padding:10px;left:50%;top:25%;transform:translateX(-50%)}
+button.cm-tooltip.jb-question-trigger{padding:3px 8px;border:1px solid ${C.border};border-radius:4px;background-color:${C.panel};color:${C.text};box-shadow:var(--dsw-elevation-panel);font:13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+button.cm-tooltip.jb-question-trigger:focus-visible{outline:2px solid ${C.accent};outline-offset:1px}
+@media(hover:hover){button.cm-tooltip.jb-question-trigger:hover{background-color:${C.toolbar}}}
+.jb-question{width:340px;padding:10px}
+.jb-question label,.jb-question textarea{display:block;width:100%}
+.jb-question textarea{box-sizing:border-box;min-height:64px;margin-top:6px;padding:6px 8px;resize:vertical;border:1px solid ${C.border};border-radius:4px;background:${C.bg};color:${C.text};font:inherit}
+.jb-question textarea:focus-visible{outline:1px solid ${C.accent}}
+.jb-question-source{display:block;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jb-question-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+@media(pointer:coarse){.jb-question textarea{font-size:16px}}
 .jb-goto label{display:block;margin-bottom:6px}
 .jb-goto input,.jb-goto select,.jb-goto textarea{box-sizing:border-box;width:100%;padding:6px 8px;background:${C.bg};color:${C.text};border:1px solid ${C.accent};border-radius:3px;font:inherit}
 .jb-goto small{display:block;margin-top:6px;overflow-wrap:anywhere}
@@ -1495,7 +1536,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
     function searchGlyph(size) { return lucideSvg(LU.search, size ?? 14); }
 
     // ------------------------------------------------------------- data
-    function buildTree(entries) {
+    function buildTree(entries, workspaceOrder = false) {
       const root = { name: '', children: [], files: [] };
       for (const entry of entries) {
         const parts = entry.path.split('/');
@@ -1507,9 +1548,18 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         }
         node.files.push(entry);
       }
+      const byName = workspaceOrder ? new Intl.Collator(undefined, { numeric: true }) : null;
+      const nameOf = entry => entry.name ?? entry.path.slice(entry.path.lastIndexOf('/') + 1);
+      const compareNames = (a, b) => byName.compare(nameOf(a), nameOf(b));
+      const rootGroup = entry => (nameOf(entry).startsWith('.') ? 2 : 0) + Number(Boolean(entry.path));
+      const compareRootEntries = (a, b) => rootGroup(a) - rootGroup(b) || compareNames(a, b);
       const sortNode = (node) => {
-        node.children.sort((a, b) => a.name.localeCompare(b.name));
-        node.files.sort((a, b) => a.path.localeCompare(b.path));
+        if (byName) {
+          node.rows = [...node.children, ...node.files].sort(node === root ? compareRootEntries : compareNames);
+        } else {
+          node.children.sort((a, b) => a.name.localeCompare(b.name));
+          node.files.sort((a, b) => a.path.localeCompare(b.path));
+        }
         for (const child of node.children) sortNode(child);
       };
       sortNode(root);
@@ -1961,7 +2011,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const query = filter.trim().toLowerCase();
       const matches = useMemo(() => files.filter(path => path.toLowerCase().includes(query)), [files, query]);
       const entries = useMemo(() => matches.map(path => ({ path })), [matches]);
-      const tree = useMemo(() => buildTree(entries), [entries]);
+      const tree = useMemo(() => buildTree(entries, true), [entries]);
       const fileRow = (path, depth, fullPath = false) => {
         const change = changeMap.get(path);
         return h('button', { key: path, type: 'button', className: 'jb-node jb-filebutton',
@@ -1972,21 +2022,19 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           h('span', { className: 'jb-filename' }, fullPath ? path : path.split('/').at(-1)),
           change ? h('span', { className: 'jb-stats' }, change.letter) : null);
       };
-      const nodeRows = (node, prefix = '', depth = 0) => [
-        ...node.children.map(child => {
-          const path = prefix + child.name + '/';
-          const open = expanded.has(path);
-          return h('div', { key: path },
-            h('button', { type: 'button', className: 'jb-node jb-filebutton', 'data-open': open, 'aria-expanded': open,
-              onContextMenu: event => context({ path: path.slice(0, -1), directory: true, expand: () => expandDirectory(path, true), collapse: () => expandDirectory(path, false) }, event),
-              onKeyDown: contextKey({ path: path.slice(0, -1), directory: true, expand: () => expandDirectory(path, true), collapse: () => expandDirectory(path, false) }),
-              style: { paddingLeft: 8 + depth * 14 }, onClick: () => setExpanded(old => {
-                const next = new Set(old); if (next.has(path)) next.delete(path); else next.add(path); return next;
-              }) }, h('span', { className: 'jb-chevron' }, chevronGlyph()), folderGlyph(), h('span', { className: 'jb-filename' }, child.name)),
-            open ? nodeRows(child, path, depth + 1) : null);
-        }),
-        ...node.files.map(entry => fileRow(entry.path, depth)),
-      ];
+      const nodeRows = (node, prefix = '', depth = 0) => node.rows.map(child => {
+        if (child.path) return fileRow(child.path, depth);
+        const path = prefix + child.name + '/';
+        const open = expanded.has(path);
+        return h('div', { key: path },
+          h('button', { type: 'button', className: 'jb-node jb-filebutton', 'data-open': open, 'aria-expanded': open,
+            onContextMenu: event => context({ path: path.slice(0, -1), directory: true, expand: () => expandDirectory(path, true), collapse: () => expandDirectory(path, false) }, event),
+            onKeyDown: contextKey({ path: path.slice(0, -1), directory: true, expand: () => expandDirectory(path, true), collapse: () => expandDirectory(path, false) }),
+            style: { paddingLeft: 8 + depth * 14 }, onClick: () => setExpanded(old => {
+              const next = new Set(old); if (next.has(path)) next.delete(path); else next.add(path); return next;
+            }) }, h('span', { className: 'jb-chevron' }, chevronGlyph()), folderGlyph(), h('span', { className: 'jb-filename' }, child.name)),
+          open ? nodeRows(child, path, depth + 1) : null);
+      });
       return h('div', { ref: root },
         query ? matches.slice(0, 300).map(path => fileRow(path, 0, true)) : nodeRows(tree),
         matches.length === 0 ? h('div', { className: 'jb-tree-hint' }, t('files.empty')) : null,
@@ -2014,6 +2062,39 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const rect = element.getBoundingClientRect();
       element.style.left = Math.max(8, Math.min(anchor.x, window.innerWidth - rect.width - 8)) + 'px';
       element.style.top = Math.max(8, Math.min(anchor.y, window.innerHeight - rect.height - 8)) + 'px';
+    }
+
+    function QuickQuestion({ question, t, onSend, onClose }) {
+      const ref = useRef(null), input = useRef(null), pending = useRef(false);
+      const [text, setText] = useState(''), [sending, setSending] = useState(false), [error, setError] = useState(null);
+      const close = useCallback(() => { if (!pending.current) onClose(); }, [onClose]);
+      usePopupDismiss(ref, close);
+      useLayoutEffect(() => { input.current.focus(); }, []);
+      useLayoutEffect(() => { placeEditorPopup(ref.current, question.anchor); }, [question, error]);
+      useEffect(() => {
+        const fit = () => placeEditorPopup(ref.current, question.anchor);
+        window.addEventListener('resize', fit);
+        return () => window.removeEventListener('resize', fit);
+      }, [question]);
+      const submit = async event => {
+        event.preventDefault();
+        if (pending.current || !text.trim() || question.code.length > 65536) return;
+        pending.current = true; setSending(true); setError(null);
+        try { await onSend(question, text.trim()); onClose(); }
+        catch (error) { setError(t('question.failed', { message: error.message })); }
+        finally { pending.current = false; setSending(false); }
+      };
+      const tooLarge = question.code.length > 65536;
+      return createPortal(h('form', { ref, className: 'jb-editor-popup jb-question', role: 'dialog', 'aria-label': t('question.open'),
+        style: { left: question.anchor.x, top: question.anchor.y }, onSubmit: submit },
+        h('label', null, t('question.open'), h('textarea', { ref: input, value: text, readOnly: sending, maxLength: 8192,
+          placeholder: t('question.placeholder'), onChange: event => setText(event.target.value),
+          onKeyDown: event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) submit(event); } })),
+        h('small', { className: 'jb-question-source', title: question.path }, question.path),
+        tooLarge || error ? h('div', { role: 'alert' }, tooLarge ? t('question.large') : error) : null,
+        h('div', { className: 'jb-question-actions' },
+          h('button', { type: 'button', className: 'jb-review-btn jb-review-btn-ghost', disabled: sending, onClick: close }, t('question.cancel')),
+          h('button', { type: 'submit', className: 'jb-review-btn', disabled: sending || tooLarge || !text.trim() }, t(sending ? 'question.sending' : 'review.send')))), document.body);
     }
 
     /** Keyboard-accessible context menu, portalled and clamped to the actual viewport. */
@@ -2146,6 +2227,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       const documentRef = useRef(null), modeRef = useRef(null), mounted = useRef(true);
       const [hover, setHover] = useState(null), [inspectRequest, setInspectRequest] = useState(0);
       const [documentView, setDocumentView] = useState(null);
+      const [question, setQuestion] = useState(null);
       const markdown = /\.(?:md|markdown|mdown)$/i.test(source.path);
       const mode = markdown ? (documentView?.path === source.path && documentView.target === target ? documentView.mode : target.documentMode ?? 'preview') : 'source';
       modeRef.current = mode;
@@ -2172,6 +2254,16 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         try { return window.localStorage.getItem('dsh.workbench.softWrap') === '1'; }
         catch { return false; }
       });
+      const closeQuestion = useCallback(() => setQuestion(null), []);
+      const canAskQuestion = () => {
+        const current = callbacks.current;
+        return Boolean(current.onQuestion) && !current.source.external && !(current.positionBlocked ?? current.blocked) && modeRef.current === 'source';
+      };
+      const openQuestion = anchor => {
+        const code = editor.current?.selectedText();
+        if (!canAskQuestion() || !code?.trim()) return;
+        setQuestion({ anchor, code, path: callbacks.current.source.path });
+      };
       const describeMenu = useRef(null);
       const closeMenu = useCallback(() => setMenu(null), []);
       const closeGo = useCallback(() => setGoLine(false), []);
@@ -2221,6 +2313,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         const points = bookmarks?.get(source.path) ?? [];
         const blame = editor.current.blameAt(line);
         const editorActions = [
+          ...(canAskQuestion() && editor.current.selectedText().trim()
+            ? [{ id: 'question', label: t('question.open'), run: () => openQuestion(anchor) }] : []),
           ...(gitBlame && !source.external ? [{ id: 'blame', label: t(blamePaths.has(source.path) ? 'gitLine.hideBlame' : 'gitLine.showBlame'), run: () => toggleBlame(source.path) }] : []),
           ...(blame?.hash && onBlameCommit ? [{ id: 'blame-commit', label: t('gitLine.showCommit'), run: () => onBlameCommit(blame.hash) }] : []),
           ...(bookmarks ? [{ id: 'bookmark', label: t(points.includes(line) ? 'line.unbookmark' : 'line.bookmark'), run: () => {
@@ -2317,6 +2411,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           onBookmarksChange: lines => callbacks.current.bookmarks?.set(callbacks.current.source.path, lines),
           onToggleBreakpoint: line => { if (!callbacks.current.blocked && !callbacks.current.source.external) callbacks.current.debug.toggle(line); }, breakpointLabel: t('debug.breakpoint'),
           onDebug: action => { if (!callbacks.current.blocked && !(callbacks.current.source.external && action === 'run')) action === 'evaluate' ? callbacks.current.debug.openEvaluation(editor.current.selectedText()) : action === 'run' ? callbacks.current.debug.run() : callbacks.current.debug.action(action); },
+          canAskQuestion, onQuestion: props.onQuestion ? openQuestion : undefined, questionLabel: t('question.open'),
           onGoLine: () => { if (!callbacks.current.blocked) setGoLine(true); }, onContextMenu: (anchor, at, changeIndex) => { if (!callbacks.current.blocked) describeMenu.current(anchor, at, changeIndex); }, onPosition: setPosition,
         });
         const editorParent = parent.current;
@@ -2400,6 +2495,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         return () => controller.abort();
       }, [inspectionKey, source.path, source.text]);
       useEffect(() => { if (inspectRequest) editor.current?.inspect(); }, [inspectRequest]);
+      useEffect(closeQuestion, [source.path, mode, positionBlocked, closeQuestion]);
       useEffect(() => { if (blocked) { setMenu(null); setGoLine(false); } }, [blocked]);
       useEffect(() => {
         const paused = debug.session?.state === 'paused';
@@ -2430,6 +2526,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           blameStatus ? h('span', { role: 'status' }, t(blameStatus)) : null,
           h('span', null, mode === 'source' && props.writable ? 'UTF-8' : t(source.external ? 'files.library' : mode === 'preview' ? 'document.readOnly' : 'files.readOnly'))),
         menu ? h(EditorMenu, { menu, onClose: closeMenu }) : null,
+        question && question.path === source.path && mode === 'source'
+          ? h(QuickQuestion, { question, t, onSend: props.onQuestion, onClose: closeQuestion }) : null,
         changePreview ? h(GitChangePreview, { preview: changePreview, path: source.path, t, onClose: () => closeChangePreview(true), onShowDiff: props.onShowDiff,
           onPrev: changePreview.change.index > 0 ? () => openChangePreview(editor.current.gitChanges()[changePreview.change.index - 1]) : undefined,
           onNext: changePreview.change.index + 1 < editor.current.gitChanges().length ? () => openChangePreview(editor.current.gitChanges()[changePreview.change.index + 1]) : undefined,
@@ -2519,7 +2617,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
 
     /** Own source/diff requests and definition history independently of the conversation. */
     const EMPTY_CHANGES = [];
-    function CodeBrowser({ cwd, changes, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, isRepo = true, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks, initialTarget, commitPreview, onCloseCommitPreview, commitReview, onActiveFile, refreshRevision = 0, refreshing = false, debugHost, onShowDebug, onFindInFiles, onExplain, desktopPaths, t, paneOnly = false, groupHost, sharedDebug }) {
+    function CodeBrowser({ cwd, changes, onEdit, onQuestion, editDraft, onEditSaved, editSaving, setEditSaving, isRepo = true, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks, initialTarget, commitPreview, onCloseCommitPreview, commitReview, onActiveFile, refreshRevision = 0, refreshing = false, debugHost, onShowDebug, onFindInFiles, onExplain, desktopPaths, t, paneOnly = false, groupHost, sharedDebug }) {
       const localBookmarks = useRef(new Map());
       const bookmarks = sharedBookmarks ?? localBookmarks.current;
       const ownGroups = useEditorSplit(initialTarget);
@@ -2874,7 +2972,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
               onEditSaved(savedCwd);
             } }) : null,
           !shownSource ? h('div', { className: 'jb-diffempty', role: error ? 'alert' : undefined }, error ?? t(loading ? 'loading' : 'files.pick'))
-                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource, baseText: content?.text, cwd,
+                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource, baseText: content?.text, cwd, onQuestion,
                   gitLineChanges, gitBlame, onBlameCommit, bookmarks, gitLineRevision: refreshRevision, onCopy: copy,
                   writable: Boolean(draftSource) || (!loading && !refreshing && contentMatches && Boolean(content.writeVersion) && typeof content.text === 'string'
                     && !/\r(?!\n)/.test(content.text) && !(content.text.includes('\r\n') && /(?<!\r)\n/.test(content.text))
@@ -2884,7 +2982,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
                     const currentText = original.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text;
                     if (editing) {
                       localDraft.currentText = currentText;
-                      draftControls.current?.update();
+                      if (!localDraft.pending && currentText === original) onEdit(null);
+                      else draftControls.current?.update();
                     } else if (currentText !== original) onEdit({ ...content, cwd, group, currentText });
                   },
                   onSave: () => { if (editing) draftControls.current?.save(); },
@@ -2904,7 +3003,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         splitHost.over?.group === group ? h('div', { className: 'jb-editor-drop', 'data-side': splitHost.over.side, 'aria-hidden': true }, t('files.drop' + splitHost.over.side[0].toUpperCase() + splitHost.over.side.slice(1))) : null),
         !paneOnly && splitHost.split ? h(PaneDivider, { layout: paneLayout, t, pane: 'editor' }) : null,
         !paneOnly && splitHost.split ? h('div', { className: 'jb-editor-secondary' }, h(CodeBrowser, { key: 'secondary', cwd, changes, isRepo, gitLineChanges, gitBlame, onBlameCommit, sharedBookmarks: bookmarks, initialTarget: splitHost.split.initial, paneOnly: true, groupHost: splitHost, sharedDebug: controller,
-          onActiveFile, refreshRevision, refreshing, onShowDebug, onFindInFiles, onExplain, onEdit, editDraft, onEditSaved, editSaving, setEditSaving, desktopPaths, t })) : null),
+          onActiveFile, refreshRevision, refreshing, onShowDebug, onFindInFiles, onExplain, onEdit, onQuestion, editDraft, onEditSaved, editSaving, setEditSaving, desktopPaths, t })) : null),
         classSeed || sequenceSeed ? h(PaneDivider, { layout: paneLayout, t, pane: 'classes' }) : null,
         sequenceSeed ? h(CallSequenceWindow, { cwd, seed: sequenceSeed, dock: sequenceDock, onDock: setSequenceDock,
           onOpen: destination => visitDestination(destination), onClose: () => { setSequenceSeed(null); reader.current?.focus(); }, t }) : null,
@@ -3251,6 +3350,23 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         }
       }, [cwd, reviewTarget, reviewIntent, reviewCode, t, openSession, getLocale]);
 
+      const sendQuestion = async (selection, text) => {
+        const selectedSession = props.getActiveSessionId()
+          ?? sessionRows.find(row => (row.retainedBy?.mainView ?? 0) > 0)?.id;
+        if (!selectedSession) throw new Error(t('question.noConversation'));
+        let data;
+        try {
+          data = await api('/api/git.dispatch', { method: 'POST', body: {
+            cwd, sessionId: selectedSession, intent: 'question', text, locale: localeId(), code: selection.code.split('\n'),
+            target: { tag: t('files.read'), path: selection.path },
+          } });
+        } catch (error) {
+          if (error.code === 'QUESTION_WORKSPACE_MISMATCH') throw new Error(t('question.workspaceMismatch'));
+          throw error;
+        }
+        if (data.ok !== true) throw new Error(t('question.admission'));
+      };
+
       const query = filter.trim().toLowerCase();
       const filtered = (status?.changes ?? []).filter((entry) =>
         query === '' || entry.path.toLowerCase().includes(query) || entry.displayPath.toLowerCase().includes(query));
@@ -3395,7 +3511,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         reviewOpen && reviewTarget?.kind === 'workspace' ? h(ReviewComposer, { t, intent: reviewIntent, sending: reviewSending, sent: reviewSent, error: reviewError, code: reviewCode, onSubmit: sendReview, onClearCode: clearReviewCode, onClose: closeReview }) : null,
         h('div', { className: 'jb-content' },
           status && cwd && !statusError ? h('div', { className: 'jb-browser-seat' },
-            h(CodeBrowser, { key: cwd, cwd, onEdit: setEditDraft, editDraft, editSaving, setEditSaving, onEditSaved: savedCwd => {
+            h(CodeBrowser, { key: cwd, cwd, onEdit: setEditDraft, onQuestion: sendQuestion, editDraft, editSaving, setEditSaving, onEditSaved: savedCwd => {
               if (savedCwd !== currentEditWorkspace.current) return;
               setRefreshRevision(value => value + 1);
               void reload({ loadLog: false });
@@ -3480,6 +3596,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
     const inject = { slots: { required: true }, locale: { required: true }, uiWorkspace: { required: true }, sidebarRightTabs: { required: true }, sidebarRight: { required: true }, webTerminals: { required: false }, shortcuts: { required: false }, remote: { required: false }, 'remote.session': { required: false } };
     function apply(ctx) {
       const openSession = (id) => ctx.uiWorkspace.openSession(id);
+      const getActiveSessionId = () => ctx.sidebarRight.mounted.getSnapshot();
       const terminals = ctx.get?.('webTerminals') ?? ctx.webTerminals;
       const desktopPaths = ctx.remote?.session;
       const workbenchPanes = new Map();
@@ -3501,7 +3618,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         try { return ctx.locale.getLocale?.()?.active ?? 'en'; }
         catch (error) { return 'en'; }
       };
-      const Panel = (props) => h(WorkbenchPanel, { ...props, openSession, getLocale, desktopPaths, terminalAvailable: Boolean(terminals && typeof require.async === 'function'), createTerminal, releaseTerminal });
+      const renderWorkbench = props => h(WorkbenchPanel, { ...props, openSession, getActiveSessionId, getLocale, desktopPaths,
+        terminalAvailable: Boolean(terminals && typeof require.async === 'function'), createTerminal, releaseTerminal });
       const SidebarPanel = props => {
         const info = props.useTabInfo?.();
         const navigation = info?.tab.navigation;
@@ -3519,7 +3637,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           findWorkbenchPane,
           isCurrentSession: sessionId => ctx.sidebarRight.mounted.getSnapshot() === sessionId,
           openOriginal: (address, kind, params, replaceTab) => ctx.sidebarRight.openResource(address, { kind, params, replaceTab }) })
-          : h(WorkbenchPanel, { ...props, openSession, getLocale, desktopPaths, previewRequest: request, terminalAvailable: Boolean(terminals && typeof require.async === 'function'), createTerminal, releaseTerminal });
+          : renderWorkbench({ ...props, previewRequest: request });
       };
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'workbench: dictionaries');
       const t = ctx.locale.bind(NS);
@@ -3538,7 +3656,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       }), 'workbench: parameter info shortcut');
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main', key: PANEL_ID, locale: NS,
-      }, Panel));
+      }, renderWorkbench));
       ctx.effect(() => ctx.sidebarRightTabs.register({
         id: TAB_ID, kind: PANEL_ID, title: () => t('panel'),
         keepMounted: true,

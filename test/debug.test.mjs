@@ -186,7 +186,9 @@ for (const readAction of ['inspect','variables']) test(`a slow ${readAction} rea
  const wait=async predicate=>{const deadline=Date.now()+3000;while(Date.now()<deadline){const data=await h.call('debug.status',{id:started.id});if(predicate(data))return data;await new Promise(resolve=>setTimeout(resolve,10));}throw new Error('adapter did not reach the requested state');};
  paused=await wait(data=>data.frames?.length>0);
  const pending=action(h,{action:readAction,id:paused.id,frameId:paused.frames[1].id,pauseId:paused.pauseId,expression:'path',reference:101});
- await wait(data=>data.output.includes('inspection pending'));
+ const update = await h.call('debug.status', { id: paused.id, after: paused.revision }, { signal: AbortSignal.timeout(3000) });
+ assert.match(update.output, /inspection pending/);
+ assert.ok(update.revision > paused.revision);
  const continued=await action(h,{action:'continue',id:paused.id});
  assert.equal(continued.status,200);
  assert.equal((await pending).code,'DEBUG_INSPECTION_STALE');
