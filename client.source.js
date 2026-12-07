@@ -38,6 +38,12 @@ window.__ModuleLoader__.load({
     const NS = 'git-control';
     const PANEL_ID = 'git';
     const TAB_ID = '@local/dsh-git-control';
+    const signatureShortcutId = 'workbench.parameterInfo';
+    const signatureEditors = new WeakMap();
+    let workbenchShortcuts;
+    const signatureBinding = () => workbenchShortcuts?.catalog.getSnapshot().find(item => item.id === signatureShortcutId);
+    const localSignatureShortcut = () => !workbenchShortcuts || workbenchShortcuts.runtime === 'web' && !signatureBinding()?.modified;
+    const signatureShortcutKeys = () => localSignatureShortcut() ? '⌥P / Alt+P' : signatureBinding()?.keys.join(' ');
 
     // Host variables also reach editor menus portalled directly into document.body.
     const C = {
@@ -324,6 +330,7 @@ window.__ModuleLoader__.load({
       'files.hoverBuiltin.JSON': 'Use JSON.stringify() to serialize a value as JSON text and JSON.parse() to read JSON text as a JavaScript value.',
       'files.standardLibrary': 'TypeScript standard library',
       'files.definition': 'Go to definition',
+      'files.signature': 'Parameter info', 'files.signatureCommand': 'Workbench parameter info', 'files.signatureFailed': 'Could not read parameter info.',
       'files.goLine': 'Go to line/column',
       'files.fold': 'Fold code', 'files.unfold': 'Unfold code', 'files.foldedCode': 'Folded code',
       'files.foldedLines': 'Folded lines', 'files.unfoldedLines': 'Unfolded lines', 'files.rangeTo': 'to',
@@ -678,6 +685,7 @@ window.__ModuleLoader__.load({
       'files.hoverBuiltin.JSON': '用 JSON.stringify() 把值序列化成 JSON 文本，用 JSON.parse() 把 JSON 文本解析成 JavaScript 值。',
       'files.standardLibrary': 'TypeScript 标准库',
       'files.definition': '跳转到定义',
+      'files.signature': '参数提示', 'files.signatureCommand': '工作台参数提示', 'files.signatureFailed': '无法读取参数提示',
       'files.goLine': '跳转到行／列',
       'files.fold': '折叠代码', 'files.unfold': '展开代码', 'files.foldedCode': '已折叠的代码',
       'files.foldedLines': '已折叠行', 'files.unfoldedLines': '已展开行', 'files.rangeTo': '至',
@@ -997,6 +1005,11 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-document .jb-syntax-' + ro
 .jb-definition-menu [role=menuitem]>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-tooltip-hover:has(>.jb-debug-hover){background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:5px;overflow:hidden;z-index:10000}
 .jb-debug-hover{width:max-content;min-width:min(240px,calc(100vw - 24px));max-width:min(460px,calc(100vw - 24px));font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:text}
+.cm-tooltip:has(>.jb-signature-help){background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:5px;z-index:10000}
+.jb-signature-help{box-sizing:border-box;max-width:min(560px,calc(100vw - 24px));max-height:min(200px,40vh);overflow:auto;padding:7px 9px;font:12px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.jb-signature-help code{white-space:pre-wrap;color:${C.code}}
+.jb-signature-help strong{font-weight:500;color:${C.text};background:${C.hover};text-decoration:underline;text-underline-offset:3px}
+.jb-signature-doc{border-top:1px solid ${C.border};padding-top:5px;margin-top:5px;white-space:pre-wrap;color:${C.textDim}}
 .cm-tooltip-hover:has(>.jb-symbol-hover){background:${C.panel};color:${C.text};border:1px solid ${C.border};border-radius:5px;z-index:10000}
 .jb-symbol-hover{box-sizing:border-box;width:max-content;max-width:min(460px,calc(100vw - 24px));max-height:min(320px,60vh);overflow:auto;padding:8px 10px;font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
 .jb-symbol-hover pre{margin:0;color:${C.code};font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap}
@@ -1035,9 +1048,10 @@ ${Object.entries(C.syntax).map(([role,color]) => '.jb-symbol-hover .jb-syntax-' 
 .jb-class-info{flex:0 1 auto;min-height:0;max-height:30%;overflow:auto;border-bottom:1px solid ${C.border}}
 @container class-pane (max-height:240px){.jb-class-info{display:none}}
 .jb-class-results{display:flex;flex:none;flex-direction:column;max-height:20%;overflow:auto}.jb-class-results button{text-align:left}
-.jb-sequence-entry{display:flex;min-width:0;padding:3px 8px 8px}
+.jb-sequence-entry{display:flex;gap:8px;min-width:0;padding:3px 8px 8px}
+.jb-sequence-zoom{display:flex;gap:3px;margin-inline-start:auto;flex:none}
 .jb-sequence-entry button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}
-.jb-sequence-scroll{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 8px 12px}
+.jb-sequence-scroll{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 8px 12px;touch-action:none}
 .jb-sequence-grid{--jb-sequence-route-width:224px;display:grid;width:max-content;min-width:100%;position:relative;isolation:isolate;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .jb-sequence-key,.jb-sequence-route{grid-column:1;position:sticky;left:0;background:${C.panel};border-right:1px solid ${C.border};min-width:0;color:${C.text}}
 .jb-sequence-key{grid-row:1;top:0;z-index:6;display:flex;align-items:center;padding:7px 10px;font-size:12px;border-bottom:1px solid ${C.border}}
@@ -2185,6 +2199,10 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         catch { /* Wrapping is still available for this editor. */ }
       };
       const isTypeScript = source => /\.(?:[cm]?ts|tsx)$/i.test(source.displayPath ?? source.path);
+      const canShowSignature = () => {
+        const { source, positionBlocked } = callbacks.current;
+        return !positionBlocked && modeRef.current === 'source' && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(source.displayPath ?? source.path);
+      };
       const showMenu = (anchor, at, changeIndex) => {
         const { debug, t, source, onCopy, onShowDiff, gitBlame, onBlameCommit, bookmarks } = callbacks.current;
         const line = at.line + 1;
@@ -2234,6 +2252,8 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         { id: 'debug-attach', label: t('debug.attach'), disabled: source.external || debug.busy || (debug.session?.id && debug.session.state !== 'ended'), run: () => debug.start('attach') },
         ...debugControlItems(debug, t).filter(item => item.id !== 'debug-continue').map(item => item.id === 'debug-evaluate' ? { ...item, run: () => debug.openEvaluation(editor.current.selectedText()) } : item),
         { id: 'debug-breakpoint', label: t('debug.breakpoint'), shortcut: 'F9', disabled: source.external, run: () => debug.toggle(at.line + 1) },
+        ...(canShowSignature() ? [{ id: 'signature', label: t('files.signature'), shortcut: signatureShortcutKeys(),
+          run: () => { editor.current.focus(); editor.current.showSignatureHelp(); } }] : []),
         { id: 'definition', label: t('files.definition'), shortcut: 'F12', disabled: callbacks.current.busy, run: () => callbacks.current.onDefinition(at.line, at.character) },
         ...(isTypeScript(source) ? [{ id: 'implementation', label: t('files.implementation'), shortcut: '⌘/Ctrl F12', disabled: callbacks.current.busy,
           run: () => callbacks.current.onDefinition(at.line, at.character, undefined, 'implementation') }] : []),
@@ -2260,6 +2280,17 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           onKeywordHover: (node, read) => {
             const { source, t } = callbacks.current;
             return /\.(?:[cm]?ts|tsx)$/i.test(source.displayPath ?? source.path) ? typescriptKeywordReference(node, read, t) : null;
+          },
+          canShowSignature,
+          localSignatureShortcut,
+          signatureLabel: t('files.signature'),
+          signatureError: error => callbacks.current.t(error.code === 'SOURCE_CHANGED' ? 'files.hoverChanged' : 'files.signatureFailed'),
+          onSignatureHelp: async (at, text, signal) => {
+            const { cwd, source, baseText } = callbacks.current;
+            const params = new URLSearchParams({ cwd, path: source.path, version: source.version, line: String(at.line), character: String(at.character) });
+            const body = baseText?.replace(/\r\n?|\n/g, '\n') === text ? {} : { text };
+            const { signature } = await api('/api/git.signatureHelp?' + params, { method: 'POST', body, signal });
+            return signature;
           },
           onSymbolHover: async (at, signal) => {
             const { cwd, source, t } = callbacks.current;
@@ -2288,12 +2319,14 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
           onDebug: action => { if (!callbacks.current.blocked && !(callbacks.current.source.external && action === 'run')) action === 'evaluate' ? callbacks.current.debug.openEvaluation(editor.current.selectedText()) : action === 'run' ? callbacks.current.debug.run() : callbacks.current.debug.action(action); },
           onGoLine: () => { if (!callbacks.current.blocked) setGoLine(true); }, onContextMenu: (anchor, at, changeIndex) => { if (!callbacks.current.blocked) describeMenu.current(anchor, at, changeIndex); }, onPosition: setPosition,
         });
+        const editorParent = parent.current;
+        signatureEditors.set(editorParent, instance);
         editor.current = instance; applied.current = source;
         callbacks.current.onReader({ ...instance,
           snapshot: () => ({ ...instance.snapshot(), ...(/\.(?:md|markdown|mdown)$/i.test(callbacks.current.source.path) ? { documentMode: modeRef.current, documentScroll: documentRef.current?.scrollTop ?? 0 } : {}) }),
           focus: () => modeRef.current === 'preview' ? documentRef.current?.focus() : instance.focus(),
         });
-        return () => { mounted.current = false; callbacks.current.onReader(null); editor.current = null; instance.destroy(); };
+        return () => { signatureEditors.delete(editorParent); mounted.current = false; callbacks.current.onReader(null); editor.current = null; instance.destroy(); };
       }, []);
       useLayoutEffect(() => {
         if (applied.current.path !== source.path || applied.current.text !== source.text) {
@@ -2841,7 +2874,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
               onEditSaved(savedCwd);
             } }) : null,
           !shownSource ? h('div', { className: 'jb-diffempty', role: error ? 'alert' : undefined }, error ?? t(loading ? 'loading' : 'files.pick'))
-                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource, cwd,
+                : draftSource || shownView === 'source' ? h(shownSource.kind === 'image' ? ImageReader : SourceEditor, { ...(shownSource.kind === 'image' ? { key: shownSource.path + ':' + shownSource.version } : {}), source: shownSource, baseText: content?.text, cwd,
                   gitLineChanges, gitBlame, onBlameCommit, bookmarks, gitLineRevision: refreshRevision, onCopy: copy,
                   writable: Boolean(draftSource) || (!loading && !refreshing && contentMatches && Boolean(content.writeVersion) && typeof content.text === 'string'
                     && !/\r(?!\n)/.test(content.text) && !(content.text.includes('\r\n') && /(?<!\r)\n/.test(content.text))
@@ -3444,7 +3477,7 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
         ] : t('loading')));
     }
 
-    const inject = { slots: { required: true }, locale: { required: true }, uiWorkspace: { required: true }, sidebarRightTabs: { required: true }, sidebarRight: { required: true }, webTerminals: { required: false }, remote: { required: false }, 'remote.session': { required: false } };
+    const inject = { slots: { required: true }, locale: { required: true }, uiWorkspace: { required: true }, sidebarRightTabs: { required: true }, sidebarRight: { required: true }, webTerminals: { required: false }, shortcuts: { required: false }, remote: { required: false }, 'remote.session': { required: false } };
     function apply(ctx) {
       const openSession = (id) => ctx.uiWorkspace.openSession(id);
       const terminals = ctx.get?.('webTerminals') ?? ctx.webTerminals;
@@ -3490,6 +3523,19 @@ const FILE_ICONS = {typescript:[['path',{fill:"#007acc",d:"M23.827 8.243a4.4 4.4
       };
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'workbench: dictionaries');
       const t = ctx.locale.bind(NS);
+      const shortcuts = ctx.get?.('shortcuts') ?? ctx.shortcuts;
+      workbenchShortcuts = shortcuts;
+      if (shortcuts) ctx.effect(() => shortcuts.register({
+        id: signatureShortcutId, label: () => t('files.signatureCommand'), aliases: ['parameter info', 'signature help'],
+        defaults: Object.fromEntries(['macos', 'windows', 'linux'].map(platform =>
+          ['desktop:' + platform, { code: 'KeyP', modifiers: ['alt'] }])),
+        regions: ['page', 'editable'], modals: [],
+        resolve: ({ target }) => {
+          const editor = signatureEditors.get(target?.closest('.jb-sourcebody'));
+          if (!editor?.hasSignatureContext()) return { status: 'pass' };
+          return { status: 'handled', run: editor.showSignatureHelp };
+        },
+      }), 'workbench: parameter info shortcut');
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main', key: PANEL_ID, locale: NS,
       }, Panel));

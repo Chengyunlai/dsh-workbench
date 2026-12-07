@@ -1,3 +1,5 @@
+import { createDiagramZoom } from './diagram-zoom.js';
+
 const callerLane = Symbol('sequence caller');
 const laneOf = location => [location.path, location.line, location.character].join('\0');
 const destinationOf = step => step.to ? laneOf(step.to)
@@ -35,8 +37,10 @@ function sequenceRows(sequence, entryStep) {
  */
 export function createCallSequenceUI(React, api) {
   const h = React.createElement, { useEffect, useRef, useState } = React;
+  const useDiagramZoom = createDiagramZoom(React);
   return function CallSequenceWindow({ cwd, seed, dock, onDock, onOpen, onClose, t }) {
-    const controller = useRef(null), root = useRef(null);
+    const controller = useRef(null), root = useRef(null), scroll = useRef(null), canvas = useRef(null);
+    const [zoom, setZoom] = useState(1);
     const [request, setRequest] = useState(null), [error, setError] = useState(null);
     const query = new URLSearchParams({ cwd, path: seed.path, version: seed.version,
       line: String(seed.line), character: String(seed.character) }).toString();
@@ -87,6 +91,7 @@ export function createCallSequenceUI(React, api) {
     const laneIds = [...(entryStep ? [callerLane] : []), ...locations.keys(), ...external.keys()];
     const gridColumn = lane => laneIds.indexOf(lane) * 2 + 3;
     const diagram = sequence ? sequenceRows(sequence, entryStep) : null;
+    useDiagramZoom(scroll, canvas, zoom, setZoom, Boolean(diagram?.messages.length), .4);
     return h('section', { ref: root, tabIndex: -1, className: 'jb-class-window jb-sequence-window', 'data-dock': dock,
       role: 'region', 'aria-label': t('sequence.title'),
       onKeyDown: event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } } },
@@ -103,11 +108,15 @@ export function createCallSequenceUI(React, api) {
       sequence ? h(React.Fragment, null,
         h('div', { className: 'jb-sequence-entry' },
           h('button', { type: 'button', title: sequence.entry.path + ':' + (sequence.entry.line + 1),
-            disabled: sequence.entry.navigable === false, onClick: () => jump(sequence.entry) }, sequence.entry.name)),
+            disabled: sequence.entry.navigable === false, onClick: () => jump(sequence.entry) }, sequence.entry.name),
+          diagram.messages.length ? h('div', { className: 'jb-sequence-zoom' },
+            h('button', { type: 'button', 'aria-label': t('classes.zoomOut'), disabled: zoom <= .4, onClick: () => setZoom(value => Math.max(.4, value - .2)) }, '−'),
+            h('button', { type: 'button', 'aria-label': t('classes.zoomReset'), onClick: () => setZoom(1) }, Math.round(zoom * 100) + '%'),
+            h('button', { type: 'button', 'aria-label': t('classes.zoomIn'), disabled: zoom >= 2, onClick: () => setZoom(value => Math.min(2, value + .2)) }, '+')) : null),
         sequence.limited ? h('div', { className: 'jb-class-hint', role: 'status' }, t('sequence.limited')) : null,
         !diagram.messages.length ? h('div', { className: 'jb-class-hint', role: 'status' }, t('sequence.noCalls')) :
-          h('div', { className: 'jb-sequence-scroll', tabIndex: 0, 'aria-label': t('sequence.diagram') },
-            h('div', { className: 'jb-sequence-grid', style: {
+          h('div', { ref: scroll, className: 'jb-sequence-scroll', tabIndex: 0, 'aria-label': t('sequence.diagram') },
+            h('div', { ref: canvas, className: 'jb-sequence-grid', style: { zoom,
               gridTemplateColumns: ['var(--jb-sequence-route-width)', '122px',
                 ...laneIds.map((_, index) => index === 0 ? '1px' : '224px 1px'), '122px'].join(' '),
               gridTemplateRows: `68px repeat(${diagram.messages.length}, 60px)`,

@@ -758,7 +758,7 @@ function registerRoutes(ctx, config, languageServers) {
   const run = (ctx, request, handler) => {
     const timeout = new AbortController();
     const path = new URL(request.url).pathname;
-    const languageQuery = path === '/api/git.definition' || path === '/api/git.hover' || path === '/api/git.classes.typescript' || path === '/api/git.callSequence';
+    const languageQuery = path === '/api/git.definition' || path === '/api/git.hover' || path === '/api/git.classes.typescript' || path === '/api/git.callSequence' || path === '/api/git.signatureHelp';
     const timer = setTimeout(() => timeout.abort(), languageQuery ? config.navigationTimeoutMs : QUERY_TIMEOUT_MS);
     const signal = AbortSignal.any([request.signal, lifetime.signal, timeout.signal]);
     const task = Promise.resolve()
@@ -805,6 +805,7 @@ function registerRoutes(ctx, config, languageServers) {
   route('/api/git.source.save', ['POST'], navigation.save);
   route('/api/git.definition', ['GET'], navigation.definition);
   route('/api/git.hover', ['GET'], navigation.hover);
+  route('/api/git.signatureHelp', ['POST'], navigation.signatureHelp);
   route('/api/git.callSequence', ['GET'], navigation.callSequence);
   route('/api/git.classes', ['GET'], createPythonClassGraph({ runGit, requireWorkspacePath, requireRelativePath, json, config }));
   route('/api/git.classes.typescript', ['GET'], createTypeScriptClassRoute({ runGit, requireWorkspacePath, requireRelativePath, json, config }));

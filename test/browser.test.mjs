@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const source = { 'src/main.ts': "const emoji = '😀'; render();", 'src/lib.ts': 'export function render() {}' };
 
-async function panel(testContext, fetch, { dock, paneSizes, platform, navigation, terminal = false, desktopPaths, existingWorkbenchPane } = {}) {
+async function panel(testContext, fetch, { dock, paneSizes, platform, navigation, terminal = false, desktopPaths, existingWorkbenchPane, shortcuts } = {}) {
   let dictionary = {};
   const t = (key, vars = {}) => Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), dictionary[key] ?? key);
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'https://harness.test/' });
@@ -65,7 +65,7 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   });
   plugin.apply({
     effect: fn => fn(), locale: { register: (namespace, dictionaries) => { dictionary = dictionaries.zh; return () => {}; }, bind: () => t },
-    webTerminals: terminalService, remote: { session: desktopPaths },
+    webTerminals: terminalService, shortcuts, remote: { session: desktopPaths },
     uiWorkspace: { openSession() {} }, sidebarRightTabs: { register: () => () => {} },
     sidebarRight: { mounted: { getSnapshot: () => onScreen }, openResource: (address, options) => originals.push({ address, options }) },
     slots: { inject: (name, fn) => fn(), register: (spec, component) => { if (spec.name === 'sidebar.right.pane.tab') Panel = component; return () => {}; } },
@@ -2032,6 +2032,55 @@ test('inline values inspect the selected caller frame and their types navigate f
  assert.equal(ui.container.querySelector('.jb-editor-title .jb-diffpath').textContent,'src/lib.ts');
 });
 
+test('parameter hints use the live draft and the configured host shortcut', async context => {
+  let command;
+  const shortcuts = {
+    runtime: 'desktop',
+    catalog: { getSnapshot: () => [{ id: 'workbench.parameterInfo', modified: true, keys: ['⌘', 'Space'] }] },
+    register(value) { command = value; return () => {}; },
+  };
+  const text = 'await createModel';
+  const payloads = [];
+  const ui = await panel(context, server((url, options) => {
+    if (url.pathname === '/api/git.source') return Response.json({ path: 'src/main.ts', text, version: 'source-v1', writeVersion: 'fs-v1' });
+    if (url.pathname === '/api/git.signatureHelp') {
+      payloads.push(JSON.parse(options.body));
+      const argument = payloads.at(-1).text.endsWith(',') ? 1 : 0;
+      return Response.json({ signature: {
+        argument, prefix: 'createModel(', suffix: '): Promise<ModelPort>', separator: ', ',
+        parameters: ['options: CreateModelOptions = {}', 'retries: number = 2'],
+        parameterDocumentation: argument ? 'Maximum retries.' : 'Optional adapter configuration.',
+        documentation: 'Create a model port.',
+      } });
+    }
+  }), { platform: 'MacIntel', shortcuts });
+  await ui.click('src');
+  await ui.click('main.ts');
+  assert.equal(command.id, 'workbench.parameterInfo');
+  assert.equal(command.resolve({ target: ui.container.querySelector('.cm-content') }).status, 'pass');
+  const pause = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 170)); });
+  const type = async inserted => {
+    const view = ui.editor(), from = view.state.doc.length;
+    await act(async () => view.dispatch({ changes: { from, insert: inserted }, selection: { anchor: from + inserted.length }, userEvent: 'input.type' }));
+    await pause();
+  };
+  const tooltip = () => ui.dom.window.document.querySelector('.jb-signature-help');
+  await type('(');
+  assert.equal(tooltip().querySelector('strong').textContent, 'options: CreateModelOptions = {}');
+  assert.deepEqual(payloads.at(-1), { text: text + '(' });
+  await type('{},');
+  assert.equal(tooltip().querySelector('strong').textContent, 'retries: number = 2');
+  await ui.key('Escape');
+  assert.equal(tooltip(), null);
+  const customized = command.resolve({ target: ui.container.querySelector('.cm-content') });
+  assert.equal(customized.status, 'handled');
+  await act(async () => customized.run());
+  await pause();
+  assert.match(tooltip().textContent, /Maximum retries/);
+  await type(')');
+  assert.equal(tooltip(), null);
+});
+
 test('the call sequence displays lifelines and opens the selected call site', async context => {
   const caller = { path: 'src/main.ts', version: 'source-v1', line: 0, character: 0, name: 'start' };
   const callee = { path: 'src/lib.ts', version: 'source-v1', line: 0, character: 16, name: 'render' };
@@ -2049,6 +2098,19 @@ test('the call sequence displays lifelines and opens the selected call site', as
   await ui.click('main.ts');
   await ui.menu(ui.container.querySelector('.cm-content'), 'sequence.title');
   const diagram = ui.container.querySelector('.jb-sequence-window');
+  const scroll = diagram.querySelector('.jb-sequence-scroll');
+  const grid = diagram.querySelector('.jb-sequence-grid');
+  const wheel = ctrlKey => new ui.dom.window.WheelEvent('wheel', { ctrlKey, deltaY: -60, bubbles: true, cancelable: true });
+  const scrollEvent = wheel(false);
+  await act(async () => scroll.dispatchEvent(scrollEvent));
+  assert.equal(scrollEvent.defaultPrevented, false);
+  assert.equal(grid.style.zoom, '1');
+  const pinch = wheel(true);
+  await act(async () => scroll.dispatchEvent(pinch));
+  assert.equal(pinch.defaultPrevented, true);
+  assert.ok(Number(grid.style.zoom) > 1);
+  await ui.click('classes.zoomReset');
+  assert.equal(grid.style.zoom, '1');
   assert.deepEqual([...diagram.querySelectorAll('.jb-sequence-participant > span')].map(node => node.textContent), ['start', 'render', 'Console']);
   assert.equal(diagram.dataset.dock, 'bottom');
   const [first, second] = diagram.querySelectorAll('.jb-sequence-step button');
@@ -2131,6 +2193,14 @@ test('the TypeScript relationship panel opens an interface and jumps to its fact
   assert.equal(pane.querySelector('[data-kind=interface] .jb-class-name').textContent, 'ModelAdapter');
   assert.equal(pane.querySelector('[data-implements=true] title').textContent, ui.t('classes.implements'));
   assert.equal(pane.querySelector('[data-dependency=true] title').textContent, ui.t('classes.dependency') + ' · transport');
+  const viewport = pane.querySelector('.jb-class-viewport');
+  const canvas = pane.querySelector('.jb-class-canvas');
+  const beforeZoom = canvas.style.transform;
+  const pinch = new ui.dom.window.WheelEvent('wheel', { ctrlKey: true, deltaY: -60, bubbles: true, cancelable: true });
+  await act(async () => viewport.dispatchEvent(pinch));
+  assert.equal(pinch.defaultPrevented, true);
+  assert.notEqual(canvas.style.transform, beforeZoom);
+
   assert.ok([...pane.querySelectorAll('.jb-class-name')].some(button => button.textContent === 'Driver'));
   assert.equal(pane.querySelector('[data-kind=objectImplementation]'), null);
   const scope = pane.querySelector('input[type=checkbox]');

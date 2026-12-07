@@ -99,13 +99,13 @@ async function queryTypeScript(data, signal) {
   }
 }
 
-function sourcePosition(query, source) {
+function sourcePosition(query, source, allowLineEnd = false) {
   if (query.get('version') !== source.version) throw failure('source changed; reopen it before navigating', 'SOURCE_CHANGED', 409);
   const lineText = query.get('line'), characterText = query.get('character');
   if (!/^\d+$/.test(lineText ?? '') || !/^\d+$/.test(characterText ?? '')) throw failure('invalid source position', 'INVALID_POSITION');
   const line = Number(lineText), character = Number(characterText);
   const lines = source.text.split('\n');
-  if (!Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line >= lines.length || character >= lines[line].length) throw failure('source position is outside the file', 'INVALID_POSITION');
+  if (!Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line >= lines.length || character > lines[line].length - (allowLineEnd ? 0 : 1)) throw failure('source position is outside the file', 'INVALID_POSITION');
   return { line, character, lines };
 }
 
@@ -195,7 +195,7 @@ async function listPlainWorkspace(ctx, cwd, signal) {
 /**
  * Create authenticated route handlers using the plugin's workspace and Git validation.
  * @param dependencies - Shared Git runner, registered-workspace/path validators, and JSON response writer.
- * @returns Tree, source/image, save, hover, definition and call sequence handlers, plus disposal of workspace-scoped library references.
+ * @returns Tree, source/image, save, hover, definition, signature and call sequence handlers, plus disposal of workspace-scoped library references.
  */
 export function navigationHandlers({ runGit, requireWorkspacePath, requireRelativePath, json, languageServers, imagePreviewMaxBytes, navigationMaxLibrarySources }) {
   const libraries = new Map(); let disposed = false;
@@ -331,6 +331,29 @@ export function navigationHandlers({ runGit, requireWorkspacePath, requireRelati
       await requireFreshSource(ctx, cwd, path, source, signal);
       return json({ hover });
     },
+    signatureHelp: async (ctx, request, signal) => {
+      const { query, cwd } = await readQuery(ctx, request, signal);
+      const path = query.get('path');
+      const source = await readSource(ctx, cwd, path, signal);
+      if (!TYPESCRIPT_EXT.test(source.displayPath ?? path)) return json({ signature: null });
+      let payload;
+      try { payload = await request.json(); }
+      catch (error) { throw failure('invalid signature help payload', 'INVALID_SIGNATURE_PAYLOAD'); }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        (payload.text !== undefined && (typeof payload.text !== 'string' || payload.text.includes('\0') || !payload.text.isWellFormed()))) {
+        throw failure('invalid signature help payload', 'INVALID_SIGNATURE_PAYLOAD');
+      }
+      const text = payload.text ?? source.text;
+      if (Buffer.byteLength(text) > MAX_SOURCE_BYTES) throw failure('source exceeds 512 KiB', 'SOURCE_TOO_LARGE', 413);
+      const { line, character } = sourcePosition(query, { ...source, text }, true);
+      await requireLocalSource(ctx, cwd, source);
+      const { signature } = await queryTypeScript({
+        root: ctx.fs.processPath(source.root), file: ctx.fs.processPath(source.file), text,
+        line, character, signatureHelp: true,
+      }, signal);
+      await requireFreshSource(ctx, cwd, path, source, signal);
+      return json({ signature });
+    },
     callSequence: async (ctx, request, signal) => {
       const { query, cwd } = await readQuery(ctx, request, signal);
       const path = query.get('path');
@@ -392,8 +415,18 @@ export function navigationHandlers({ runGit, requireWorkspacePath, requireRelati
             && character >= location.range.start.character && character < location.range.end.character);
           if (implementation || !typescript || !sameToken) locations = result.locations;
         } catch (error) {
-          if (error.code !== 'LSP_UNAVAILABLE') throw error;
+          if (error.code !== 'LSP_UNAVAILABLE' && error.code !== 'LSP_UNSUPPORTED_OPERATION') throw error;
         }
+      }
+      const compilerDefinition = () => queryTypeScript({
+        root: ctx.fs.processPath(source.root), file: ctx.fs.processPath(source.file), text: source.text, line, character, definitionKind: kind,
+      }, signal);
+      if (locations !== undefined && implementation && typescript) {
+        const local = await requireLocalSource(ctx, cwd, source).then(() => true, error => {
+          if (error.code !== 'NAVIGATION_UNAVAILABLE') throw error;
+          return false;
+        });
+        if (local) locations = [...locations, ...(await compilerDefinition()).locations];
       }
       if (locations === undefined) {
         const language = serverLanguage(sourcePath);
@@ -405,7 +438,7 @@ export function navigationHandlers({ runGit, requireWorkspacePath, requireRelati
           if (typeDefinition && language === 'python') locations = pythonReceiverType(locations, ctx.fs.fileUrl(source.file), lines, line, character);
         } else {
           engine = 'typescript';
-          const result = await queryTypeScript({ root: ctx.fs.processPath(source.root), file: ctx.fs.processPath(source.file), text: source.text, line, character, definitionKind: kind }, signal);
+          const result = await compilerDefinition();
           locations = result.locations;
           implementation = result.implementation === true;
         }

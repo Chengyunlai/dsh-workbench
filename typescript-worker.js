@@ -1,12 +1,12 @@
 /** Read-only compiler navigation in a disposable thread; no project plugins are executed. */
 import { parentPort, workerData } from 'node:worker_threads';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { buildTypeScriptCallSequence } from './typescript-call-sequence.js';
-import { buildTypeScriptClassGraph } from './typescript-class-graph.js';
+import { buildTypeScriptClassGraph, interfaceObjectMemberImplementations } from './typescript-class-graph.js';
 
-const { root, file, text, line, character, definitionKind, hover, classGraph, callSequence } = workerData;
+const { root, file, text, line, character, definitionKind, hover, classGraph, callSequence, signatureHelp } = workerData;
 const MAX_HOVER_TEXT = 16_384;
 
 function hoverContent(program, service, position) {
@@ -37,6 +37,44 @@ function hoverContent(program, service, position) {
     ...(examples.length ? { examples } : {}),
     ...(standardLibrary ? { standardLibrary } : {}),
   };
+}
+
+function signatureContent(program, source, service, position) {
+  const result = service.getSignatureHelpItems(file, position, { triggerReason: { kind: 'invoked' } });
+  const item = result?.items[result.selectedItemIndex];
+  if (!item) return null;
+  const argument = item.isVariadic ? Math.min(result.argumentIndex, item.parameters.length - 1) : result.argumentIndex;
+  let declarations;
+  const opening = Math.max(0, result.applicableSpan.start - 1);
+  for (let node = ts.getTokenAtPosition(source, opening); node; node = node.parent) {
+    if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.pos === result.applicableSpan.start) {
+      declarations = program.getTypeChecker().getResolvedSignature(node)?.getDeclaration()?.parameters;
+      break;
+    }
+  }
+  let remaining = MAX_HOVER_TEXT;
+  const take = (text, max) => {
+    const value = text.slice(0, Math.min(remaining, max));
+    remaining -= value.length;
+    return value;
+  };
+  const prefix = take(ts.displayPartsToString(item.prefixDisplayParts), 1024);
+  const suffix = take(ts.displayPartsToString(item.suffixDisplayParts), 1024);
+  const separator = take(ts.displayPartsToString(item.separatorDisplayParts), 32);
+  const parameters = item.parameters.map((parameter, index) => {
+    const declaration = declarations?.[index];
+    let label = ts.displayPartsToString(parameter.displayParts);
+    if (declaration?.initializer && ts.isIdentifier(declaration.name) && declaration.name.text === parameter.name) {
+      const name = parameter.name;
+      if (label.startsWith(name + '?')) label = name + label.slice(name.length + 1);
+      const initializer = declaration.initializer.getText();
+      label += ' = ' + (initializer.length > 100 ? initializer.slice(0, 99) + '…' : initializer);
+    }
+    return take(label, 1024);
+  });
+  const parameterDocumentation = take(ts.displayPartsToString(item.parameters[argument]?.documentation), 4096);
+  const documentation = take(ts.displayPartsToString(item.documentation), 4096);
+  return { prefix, suffix, separator, parameters, argument, parameterDocumentation, documentation };
 }
 
 let service, runtimeService;
@@ -85,6 +123,9 @@ try {
       return { service: runtimeService, program: runtimeService.getProgram() };
     };
     parentPort.postMessage({ sequence: buildTypeScriptCallSequence({ program, service }, source, position, root, loadRuntime) });
+  } else if (signatureHelp) {
+    const position = source.getPositionOfLineAndCharacter(line, character);
+    parentPort.postMessage({ signature: signatureContent(program, source, service, position) });
   } else if (hover) {
     const position = source.getPositionOfLineAndCharacter(line, character);
     parentPort.postMessage({ hover: hoverContent(program, service, position) });
@@ -94,9 +135,15 @@ try {
     const parent = token.parent;
     const memberDeclaration = (ts.isMethodSignature(parent) || ts.isPropertySignature(parent)) && parent.name === token;
     const implementation = definitionKind === 'implementation' || (definitionKind === null && memberDeclaration);
-    const targets = implementation ? service.getImplementationAtPosition(file, position)
-      : definitionKind === 'type' ? service.getTypeDefinitionAtPosition(file, position)
-        : service.getDefinitionAtPosition(file, position);
+    const targets = implementation ? (() => {
+      const sources = program.getSourceFiles().filter(source => {
+        const path = relative(root, source.fileName);
+        const segments = path.split(sep);
+        return !source.isDeclarationFile && !isAbsolute(path) && segments[0] !== '..' && !segments.includes('node_modules');
+      });
+      return [...(service.getImplementationAtPosition(file, position) ?? []), ...interfaceObjectMemberImplementations(program, sources, token)];
+    })() : definitionKind === 'type' ? service.getTypeDefinitionAtPosition(file, position)
+      : service.getDefinitionAtPosition(file, position);
     const locations = (targets ?? []).map(definition => {
       const target = program.getSourceFile(definition.fileName);
       if (!target) throw new Error('definition source is unavailable');
