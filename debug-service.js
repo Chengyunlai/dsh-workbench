@@ -9,6 +9,7 @@ import { dapPeer } from './debug-dap.js';
 import { readWorkspaceSource } from './navigation.js';
 import { currentFileTarget, attachTarget } from './debug-targets.js';
 const fail = (message, status = 400, code = 'DEBUG_FAILED') => Object.assign(new Error(message), { status, code });
+const DEBUG_STATUS_WAIT_MS = 20_000;
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 /**
@@ -61,8 +62,25 @@ export function createDebugService(ctx, config, validateWorkspace, json) {
   };
   // Frame selections expire across pauses, independently of output-driven revisions.
   const snapshot = session => ({ id: session.id, name: session.name, request: session.mode, state: session.state, error: session.error,
-    breakpoints: session.breakpointResults, frames: session.frames, scopes: session.scopes, output: session.output, revision: session.revision, pauseId: session.stopEpoch ?? 0 });
-  const changed = session => { session.revision++; };
+    breakpoints: session.breakpointResults, frames: session.frames, scopes: session.scopes, output: session.output, revision: session.revision, waitForRevision: true, pauseId: session.stopEpoch ?? 0 });
+  const changed = session => {
+    session.revision++;
+    for (const wake of session.statusWaiters) wake();
+  };
+  const waitForStatus = (session, revision, signal) => {
+    if (session.revision !== revision || session.state === 'ended' || signal.aborted) return;
+    return new Promise(resolve => {
+      const wake = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', wake);
+        session.statusWaiters.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, DEBUG_STATUS_WAIT_MS);
+      session.statusWaiters.add(wake);
+      signal.addEventListener('abort', wake, { once: true });
+    });
+  };
   async function close(session) {
     session.closeTask ??= (async () => {
       session.closing = true;
@@ -204,7 +222,7 @@ export function createDebugService(ctx, config, validateWorkspace, json) {
     const points = await validatePoints(cwd, body.breakpoints ?? {});
     if (disposed) throw fail('debugger is unloaded', 503);
     const session = { id: randomUUID(), cwd, processRoot: ctx.fs.processPath(root), name: target.name, language, mode: target.request, state: 'starting', peers: [], sockets: [], child: null,
-      port: null, activePeer: null, frames: [], scopes: [], breakpoints: points, breakpointPaths: new Set(), breakpointSources: new Map(), breakpointResults: [], output: '', revision: 0, refresh: Promise.resolve() };
+      port: null, activePeer: null, frames: [], scopes: [], breakpoints: points, breakpointPaths: new Set(), breakpointSources: new Map(), breakpointResults: [], output: '', revision: 0, statusWaiters: new Set(), refresh: Promise.resolve() };
     sessions.set(session.id, session);
     try {
       if (target.request === 'attach' && target.arguments.connect && language !== 'javascript') {
@@ -232,7 +250,14 @@ export function createDebugService(ctx, config, validateWorkspace, json) {
       // Let js-debug finish binding source-mapped breakpoints before short TS programs run.
       session.resumeEntry = target.language === 'typescript' && target.request === 'launch'
         && target.arguments.stopOnEntry === undefined && Object.values(points).some(lines => lines.length > 0);
-      await configurePeer(session, input, output, { ...(language === 'javascript' ? { __workspaceFolder: session.processRoot, pauseForSourceMap: true } : {}), ...(session.resumeEntry ? { stopOnEntry: true } : {}), ...expand(target.arguments, cwd), ...(language === 'python' ? { console: 'internalConsole', subProcess: false } : {}), ...(language === 'javascript' ? { name: target.name, request: target.request, console: 'internalConsole', autoAttachChildProcesses: false } : {}) }, target.request);
+      await configurePeer(session, input, output, {
+        ...(language === 'javascript' ? { __workspaceFolder: session.processRoot, pauseForSourceMap: true } : {}),
+        ...(language === 'javascript' && target.request === 'launch' ? { outputCapture: 'std' } : {}),
+        ...(session.resumeEntry ? { stopOnEntry: true } : {}),
+        ...expand(target.arguments, cwd),
+        ...(language === 'python' ? { console: 'internalConsole', subProcess: false } : {}),
+        ...(language === 'javascript' ? { name: target.name, request: target.request, console: 'internalConsole', autoAttachChildProcesses: false } : {}),
+      }, target.request);
       return snapshot(session);
     } catch (error) { session.error = error.message; await close(session); throw error; }
   };
@@ -257,7 +282,17 @@ export function createDebugService(ctx, config, validateWorkspace, json) {
       }
       return json({ configurations: rows.map(({ name, language, request, currentFile }) => ({ name, language, request, currentFile })), launchError });
     },
-    async status(request) { const query = new URL(request.url).searchParams; const cwd = query.get('cwd'); await local(cwd); const session = query.get('id') ? find(cwd, query.get('id')) : [...sessions.values()].find(item => item.cwd === cwd && item.state !== 'ended'); return json(session ? snapshot(session) : { id: null, state: 'idle' }); },
+    async status(request, signal = request.signal) {
+      const query = new URL(request.url).searchParams, cwd = query.get('cwd');
+      await local(cwd);
+      const id = query.get('id');
+      const session = id ? find(cwd, id) : [...sessions.values()].find(item => item.cwd === cwd && item.state !== 'ended');
+      if (session && id && query.has('after')) {
+        await waitForStatus(session, Number(query.get('after')), signal);
+        signal.throwIfAborted();
+      }
+      return json(session ? snapshot(session) : { id: null, state: 'idle' });
+    },
     async action(request, signal = request.signal) {
       const body = await request.json(); if (!body || typeof body.cwd !== 'string') throw fail('missing workspace'); await local(body.cwd);
       if (body.action === 'start') return json(await start(body.cwd, body));

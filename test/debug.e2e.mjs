@@ -115,6 +115,21 @@ test('Delve remote attach disconnects without terminating the existing Go progra
 });
 
 const jsAdapter = installed.javascript;
+test('Node launch keeps console messages and direct stdout and stderr writes in the debug output', { timeout: 90000 }, async t => {
+  const h = await fixture(t, null, { debugAdapters: { javascript: jsAdapter } });
+  await writeFile(join(h.root, 'output.cjs'), [
+    "console.log('console message');",
+    "process.stdout.write('raw stdout ');",
+    "process.stdout.write('continued\\n');",
+    "process.stderr.write('raw stderr');",
+  ].join('\n'));
+  const started = await request(h, { action: 'start', currentFile: 'output.cjs' });
+  const ended = await status(h, started.id, data => data.state === 'ended');
+  assert.equal(ended.output.match(/console message/g)?.length, 1, ended.output);
+  assert.match(ended.output, /raw stdout continued/);
+  assert.match(ended.output, /raw stderr/);
+});
+
 test('real js-debug launches JavaScript, binds a breakpoint and reads local variables', { timeout: 90000 }, async t => {
   const h = await fixture(t, null, { debugAdapters: { javascript: jsAdapter } });
   await mkdir(join(h.root, '.dsh'));

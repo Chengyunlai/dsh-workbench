@@ -50,7 +50,7 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   const requireClient = name => name === 'react-dom' ? { createPortal } : React;
   requireClient.async = async () => { terminalCounts.loads++; return { mountTerminal: parent => { parent.textContent = 'retained terminal output'; return { update() {}, visible() {}, dispose() {} }; } }; };
   let onScreen = 'own', closeCount = 0;
-  const opened = [], originals = [];
+  const opened = [], originals = [], openedSessions = [];
   const tabSignal = new AbortController();
   const tabInfo = { tab: { id: 'resource-tab', visible: true, signal: tabSignal.signal, actions: {
     openTab: (kind, options) => opened.push({ kind, options }), close: () => { closeCount++; },
@@ -66,7 +66,7 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   plugin.apply({
     effect: fn => fn(), locale: { register: (namespace, dictionaries) => { dictionary = dictionaries.zh; return () => {}; }, bind: () => t },
     webTerminals: terminalService, shortcuts, remote: { session: desktopPaths },
-    uiWorkspace: { openSession() {} }, sidebarRightTabs: { register: () => () => {} },
+    uiWorkspace: { openSession: id => openedSessions.push(id) }, sidebarRightTabs: { register: () => () => {} },
     sidebarRight: { mounted: { getSnapshot: () => onScreen }, openResource: (address, options) => originals.push({ address, options }) },
     slots: { inject: (name, fn) => fn(), register: (spec, component) => { if (spec.name === 'sidebar.right.pane.tab') Panel = component; return () => {}; } },
   });
@@ -98,7 +98,7 @@ async function panel(testContext, fetch, { dock, paneSizes, platform, navigation
   };
   const resize = async () => act(async () => { for (const observer of [...resizeObservers]) observer.callback([]); });
   const navigate = async next => { navigation = next; await act(async () => render()); };
-  return { container, button, click, t, editor, caret, key, menu, dom, reopen, resize, resizeObservers, navigate, opened, originals,
+  return { container, button, click, t, editor, caret, key, menu, dom, reopen, resize, resizeObservers, navigate, opened, originals, openedSessions,
     terminalCounts, closeCount: () => closeCount, switchSession: id => { onScreen = id; } };
 }
 
@@ -610,6 +610,93 @@ test('line navigation reaches beyond the old page size without paging controls a
   assert.equal(line.number, 500); assert.equal(head - line.from, 2);
 });
 
+test('Enter sends selected code to the current conversation and keeps the editor mounted', async context => {
+  const requests = [];
+  const reads = [];
+  const ui = await panel(context, server((url, options) => {
+    if (url.pathname === '/api/git.source' && url.searchParams.get('path') === 'src/main.ts') {
+      return Response.json({ path: 'src/main.ts', text: source['src/main.ts'], version: 'v1', writeVersion: 'write-v1' });
+    }
+    if (url.pathname !== '/api/git.dispatch') return;
+    requests.push(JSON.parse(options.body));
+    return Response.json({ ok: true, sessionId: 'own', created: false });
+  }, reads));
+  await ui.click('src');
+  await ui.click('lib.ts');
+  await ui.click('main.ts');
+  const doc = ui.dom.window.document;
+  const editor = ui.editor();
+  const tabs = ui.container.querySelector('.jb-source-tabs');
+  const draft = source['src/main.ts'] + ' // unsaved';
+  await act(async () => editor.dispatch({ selection: { anchor: 0, head: 5 } }));
+  const sourceReads = reads.filter(request => request.name === '/api/git.source').length;
+  const trigger = doc.querySelector('.jb-question-trigger');
+  assert.ok(trigger.matches('button.cm-tooltip.jb-question-trigger'));
+  const rules = [...doc.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+  const colors = rules.find(rule => rule.selectorText === 'button.cm-tooltip.jb-question-trigger').style;
+  assert.equal(colors.backgroundColor, 'var(--dsw-alias-bg-layer-1)');
+  assert.equal(colors.color, 'var(--dsw-alias-label-primary)');
+  await act(async () => trigger.click());
+  const form = doc.querySelector('.jb-question');
+  assert.ok(form);
+  assert.equal(form.parentElement, doc.body);
+  assert.equal(doc.activeElement, form.querySelector('textarea'));
+  assert.equal(form.querySelector('[type=submit]').disabled, true);
+  assert.equal(requests.length, 0);
+  await act(async () => doc.dispatchEvent(new ui.dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(doc.querySelector('.jb-question'), null);
+  assert.equal(requests.length, 0);
+  await act(async () => {
+    editor.focus();
+    editor.dispatch({ selection: { anchor: 0, head: 5 } });
+  });
+  await ui.key('F10', { shiftKey: true });
+  const askItem = [...doc.querySelectorAll('[role=menuitem]')].find(item => item.textContent === ui.t('question.open'));
+  assert.ok(askItem);
+  await act(async () => askItem.click());
+  await act(async () => editor.dispatch({ changes: { from: editor.state.doc.length, insert: ' // unsaved' }, userEvent: 'input.type' }));
+  await act(async () => editor.dispatch({ selection: { anchor: 0, head: 5 } }));
+  const reopened = doc.querySelector('.jb-question');
+  const input = reopened.querySelector('textarea');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(ui.dom.window.HTMLTextAreaElement.prototype, 'value').set.call(input, '这个关键字什么意思？');
+    input.dispatchEvent(new ui.dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(reopened.querySelector('[type=submit]').disabled, false);
+  const enter = options => {
+    const event = new ui.dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await act(async () => {
+    assert.equal(enter({ shiftKey: true }), false);
+    assert.equal(enter({ isComposing: true }), false);
+    assert.equal(enter({ keyCode: 229 }), false);
+  });
+  assert.deepEqual(requests, []);
+  ui.switchSession(undefined);
+  await act(async () => assert.equal(enter(), true));
+  assert.equal(doc.querySelector('.jb-question [role=alert]').textContent,
+    ui.t('question.failed', { message: ui.t('question.noConversation') }));
+  assert.deepEqual(requests, []);
+
+  ui.switchSession('own');
+  await act(async () => assert.equal(enter(), true));
+  assert.deepEqual(requests, [{
+    cwd: '/demo', sessionId: 'own', intent: 'question', locale: 'en', text: input.value,
+    code: ['const'], target: { tag: ui.t('files.read'), path: 'src/main.ts' },
+  }]);
+  assert.deepEqual(ui.openedSessions, []);
+  assert.deepEqual(ui.opened, []);
+  assert.equal(doc.querySelector('.jb-question'), null);
+  assert.equal(ui.container.contains(editor.dom), true);
+  assert.equal(ui.editor(), editor);
+  assert.equal(ui.container.querySelector('.jb-source-tabs'), tabs);
+  assert.equal(ui.editor().state.doc.toString(), draft);
+  assert.equal(reads.filter(request => request.name === '/api/git.source').length, sourceReads);
+  assert.equal(ui.editor().state.selection.main.head, 5);
+});
+
 test('keyboard context menus close with Escape and stay outside clipped reader ancestors', async context => {
   const ui = await panel(context, server());
   await ui.click('src'); await ui.click('main.ts');
@@ -1110,6 +1197,86 @@ test('debug toolbar stays visible before launch and exposes state-appropriate co
  assert.deepEqual(result, JSON.parse(readFileSync(new URL('./fixtures/debug-toolbar.expected.json', import.meta.url), 'utf8')));
  await act(async () => button('run').click());
  assert.equal(actions.at(-1).action, 'start');
+});
+
+test('debug output displays each received update without splitting the text', async context => {
+ const initial = { id: 'output', name: 'Program', state: 'running', revision: 1, waitForRevision: true, output: 'Ready\n', frames: [], scopes: [] };
+ const first = Promise.withResolvers(), next = Promise.withResolvers(), last = Promise.withResolvers();
+ const response = data => ({ ok: true, json: async () => data });
+ const requests = [];
+ const ui = await panel(context, server(url => {
+  if (url.pathname !== '/api/git.debug.status') return;
+  if (!url.searchParams.has('after')) return Promise.resolve(response(initial));
+  const after = url.searchParams.get('after');
+  requests.push(after);
+  if (after === '1') return first.promise;
+  next.resolve();
+  return last.promise;
+ }));
+ assert.deepEqual(requests, ['1']);
+ const partial = initial.output + '北港分馆📚';
+ await act(async () => first.resolve(response({ ...initial, revision: 2, output: partial })));
+ const output = ui.container.querySelector('.jb-debug-output pre');
+ assert.equal(output.textContent, partial);
+ await act(async () => { await next.promise; });
+ assert.deepEqual(requests, ['1', '2']);
+ const result = partial + '周日开放时间为09:00至17:00。\n';
+ await act(async () => last.resolve(response({ ...initial, revision: 3, state: 'ended', output: result })));
+ assert.equal(output.textContent, result);
+});
+
+test('program output folds complete labeled JSON and keeps the original stream available', async context => {
+ const initialOutput = 'Debugger attached.\nplain [1] of 2\ninvalid {"x":,}\n材料 {\n  "history": [\n    {"role":"user","text":"a } [ <script>"}\n';
+ const completedOutput = initialOutput + '  ],\n  "id": 9007199254740993,\n  "id": 1,\n  "active": true,\n  "empty": null\n}\n[1,2]\n';
+ const first = Promise.withResolvers(), second = Promise.withResolvers(), polling = Promise.withResolvers();
+ const base = { id: 'structured-output', name: 'Program', state: 'running', waitForRevision: true, frames: [], scopes: [] };
+ const ui = await panel(context, server(url => {
+  if (url.pathname !== '/api/git.debug.status') return;
+  const after = url.searchParams.get('after');
+  if (after === '1') return first.promise;
+  if (after === '2') { polling.resolve(); return second.promise; }
+  return Response.json({ ...base, revision: 1, output: initialOutput });
+ }));
+ const output = ui.container.querySelector('.jb-debug-output');
+ assert.equal(output.querySelector('pre').textContent, initialOutput);
+ assert.equal(output.querySelector('.jb-debug-json-record'), null);
+ await act(async () => {
+  first.resolve(Response.json({ ...base, revision: 2, output: completedOutput }));
+  await polling.promise;
+ });
+ const [object, array] = output.querySelectorAll('.jb-debug-json-record');
+ assert.ok(object);
+ assert.ok(array);
+ assert.match(object.querySelector('summary').textContent, /材料/);
+ assert.equal(output.querySelector('pre').textContent, 'Debugger attached.\nplain [1] of 2\ninvalid {"x":,}\n');
+ assert.deepEqual([...object.querySelectorAll('[data-json-kind=number]')].map(node => node.textContent), ['9007199254740993', '1']);
+ assert.deepEqual([...object.querySelectorAll('[data-json-kind=keyword]')].map(node => node.textContent), ['true', 'null']);
+ const history = [...object.querySelectorAll('summary')].find(row => row.textContent.includes('"history"'));
+ assert.equal(history.parentElement.open, false);
+ await act(async () => {
+  history.click();
+  history.parentElement.dispatchEvent(new ui.dom.window.Event('toggle'));
+ });
+ assert.equal(history.parentElement.open, true);
+ const entry = history.parentElement.querySelector('details');
+ await act(async () => {
+  entry.querySelector('summary').click();
+  entry.dispatchEvent(new ui.dom.window.Event('toggle'));
+ });
+ assert.match(entry.textContent, /<script>/);
+ assert.equal(entry.querySelector('script'), null);
+ const finalOutput = completedOutput + '北港分馆📚';
+ await act(async () => second.resolve(Response.json({ ...base, revision: 3, state: 'ended', output: finalOutput })));
+ assert.equal(output.querySelector('.jb-debug-json-record'), object);
+ assert.equal(history.parentElement.open, true);
+ assert.equal([...output.querySelectorAll('pre')].at(-1).textContent, '北港分馆📚');
+ const raw = output.querySelector('.jb-debug-output-raw');
+ await act(async () => raw.click());
+ assert.equal(output.open, true);
+ assert.equal(raw.getAttribute('aria-pressed'), 'true');
+ assert.equal(output.querySelector('pre').textContent, finalOutput);
+ await act(async () => raw.click());
+ assert.equal(output.querySelectorAll('.jb-debug-json-record').length, 2);
 });
 
 test('the three stepping buttons dispatch different DAP commands', async context => {
@@ -2702,6 +2869,31 @@ test('an older backend without refresh capabilities keeps basic refresh usable w
   assert.ok(ui.container.querySelector('[role=status]').textContent.includes('不支持重建导航缓存'));
 });
 
+test('the file tree groups root folders first and sorts nested files and folders together', async context => {
+  const files = [
+    'examples/02-context/10-review.ts',
+    'examples/02-context/02-tools/02-definition.ts',
+    'examples/02-context/3-notes.ts',
+    'examples/02-context/01-system.ts',
+    'examples/02-context/02-tools/01-method.ts',
+    '00-start.ts',
+    '.editorconfig',
+    '.dsh/cards/note.md',
+    'src/main.ts',
+  ];
+  const ui = await panel(context, server(url => {
+    if (url.pathname === '/api/git.tree') return Response.json({ files });
+  }));
+  const names = () => [...ui.container.querySelectorAll('.jb-tree .jb-filebutton .jb-filename')].map(row => row.textContent);
+  const afterExamples = ['src', '00-start.ts', '.dsh', '.editorconfig'];
+  assert.deepEqual(names(), ['examples', ...afterExamples]);
+  await ui.click('examples');
+  await ui.click('02-context');
+  assert.deepEqual(names(), ['examples', '02-context', '01-system.ts', '02-tools', '3-notes.ts', '10-review.ts', ...afterExamples]);
+  await ui.click('02-tools');
+  assert.deepEqual(names(), ['examples', '02-context', '01-system.ts', '02-tools', '01-method.ts', '02-definition.ts', '3-notes.ts', '10-review.ts', ...afterExamples]);
+});
+
 test('file tree toggles ignored local configuration without changing the default listing', async context => {
  const requests=[];
  const ui=await panel(context,server(url=>{
@@ -2739,6 +2931,9 @@ test('the source editor accepts input, saves in place, and retains a conflicting
     if (url.pathname === '/api/git.source' && url.searchParams.get('path') === 'src/main.ts') {
       return { ok: true, json: async () => ({ path: 'src/main.ts', text: disk, version: revision, writeVersion: revision }) };
     }
+    if (url.pathname === '/api/git.source' && url.searchParams.get('path') === 'src/lib.ts') {
+      return Response.json({ path: 'src/lib.ts', text: 'export const value = 1;', version: 'lib-v1', writeVersion: 'lib-v1' });
+    }
     if (url.pathname === '/api/git.source.save') {
       const request = JSON.parse(options.body);
       if (++writes === 1) {
@@ -2754,13 +2949,18 @@ test('the source editor accepts input, saves in place, and retains a conflicting
   }), { platform: 'Linux x86_64' });
   await ui.click('src');
   await ui.click('main.ts');
-  const editor = ui.editor();
+  let editor = ui.editor();
   assert.equal(editor.contentDOM.getAttribute('contenteditable'), 'true');
   await act(async () => editor.dispatch({ changes: { from: 5, to: 6 }, selection: { anchor: 5 } }));
   await act(async () => editor.dispatch({ changes: { from: 5, insert: ',' }, selection: { anchor: 6 } }));
   assert.equal(editor.state.doc.toString(), disk);
   assert.equal(editor.state.selection.main.head, 6);
   assert.equal(writes, 0);
+  assert.equal(ui.container.querySelector('.jb-inline-editor'), null, 'restoring the original releases the draft');
+  await ui.click('lib.ts');
+  assert.equal(ui.editor().contentDOM.getAttribute('contenteditable'), 'true');
+  await ui.click('main.ts');
+  editor = ui.editor();
 
   await act(async () => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'saved change' } }));
   assert.equal(ui.editor(), editor);

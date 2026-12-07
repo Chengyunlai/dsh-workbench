@@ -15,11 +15,9 @@ export { Config } from './language-config.js';
  * Connection's browser-trust fence). Git is pure read-only: status, per-file
  * diffs, history, and one-commit details. No git write operations are exposed
  * at all. Debug routes own explicit launch/attach sessions separately.
- * The dispatch route (`/api/git.dispatch`) turns one structured panel action
- * (`intent: 'task'` assignment or `intent: 'explain'` explanation request)
- * into a single server-composed message and posts it into a fresh workspace
- * conversation through the same `sessionController.prompt` RPC the chat input
- * itself uses — it never touches git and returns the newly created session id.
+ * The dispatch route composes a message from one Workbench action and sends it
+ * through the Session Controller. Quick questions use the selected conversation.
+ * The other actions create a conversation in the source workspace.
  * The memory-card routes (`/api/git.cards`, `/api/git.card`) read the Markdown
  * cards that explanation sessions sediment under the workspace's card
  * directory.
@@ -420,7 +418,7 @@ function requireDispatchText(value) {
 
 /** The panel action decides which server-side message template is used. */
 function requireDispatchIntent(value) {
-  if (value !== 'task' && value !== 'explain') {
+  if (value !== 'question' && value !== 'task' && value !== 'explain') {
     throw Object.assign(new Error('invalid dispatch intent'), { status: 400, code: 'INVALID_INTENT' });
   }
   return value;
@@ -492,6 +490,13 @@ function explainRequirements(cardPath, locale) {
 /** Compose the one message a dispatch action is admitted with; the client only sends structured fields. */
 function composeDispatchMessage(intent, { text, code, target, locale, cardPath }) {
   const english = locale === 'en';
+  if (intent === 'question') {
+    const excerpt = code.join('\n');
+    let fenceLength = 3;
+    for (const match of excerpt.matchAll(/`+/g)) fenceLength = Math.max(fenceLength, match[0].length + 1);
+    const fence = '`'.repeat(fenceLength);
+    return `${text}\n\n${fence}\n${excerpt}\n${fence}${sourceSection(target, '所选代码', 'Selected code', locale)}`;
+  }
   if (intent === 'task') {
     return `${text}${codeSection(code)}${sourceSection(target, '任务来源', 'Task source', locale)}`;
   }
@@ -527,14 +532,7 @@ function explanationCardPath(cardsDir, target, text, id) {
   return `${cardPrefix(cardsDir)}${folder}/${name}-${id}.md`;
 }
 
-/**
- * Compose and bridge one panel action into a NEW project conversation. A fresh
- * Session is created bound to the workspace the panel is showing (so the action
- * never pollutes the user's existing chat), then the single server-composed
- * message is admitted through the same `sessionController.prompt` RPC the chat
- * input uses (`mode: 'queue'` queues while the agent is running). Git is never
- * touched; the created Session is returned so the panel can open it.
- */
+/** Send a composed message to the selected workspace conversation or create one for a dedicated action. */
 async function handleDispatch(ctx, config, request, signal) {
   let payload;
   try { payload = await request.json(); } catch { payload = null; }
@@ -545,15 +543,29 @@ async function handleDispatch(ctx, config, request, signal) {
   const text = requireDispatchText(payload.text);
   const code = optionalCodeLines(payload.code);
   const target = optionalTarget(payload.target);
+  if (intent === 'question') {
+    if (!target || !code.some(line => line.trim())) {
+      throw Object.assign(new Error('select workspace code to ask about'), { status: 400, code: 'INVALID_CODE' });
+    }
+    requireRelativePath(target.path);
+  }
   const locale = payload.locale === 'en' ? 'en' : 'zh';
   const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
   const workspace = await requireWorkspacePath(ctx, cwd, signal);
   signal.throwIfAborted();
+  const existing = intent === 'question' ? requireSessionId(payload.sessionId) : null;
+  if (existing !== null && !workspace.sessionIds.includes(existing)) {
+    throw Object.assign(new Error('open a conversation in this workspace to ask about its code'), {
+      status: 409, code: 'QUESTION_WORKSPACE_MISMATCH',
+    });
+  }
   const id = crypto.randomUUID();
   const cardPath = intent === 'explain' ? explanationCardPath(config.cardsDir, target, text, id) : undefined;
   const message = composeDispatchMessage(intent, { text, code, target, locale, cardPath });
-  const created = await ctx.sessionController.create({ workspaceId: workspace.id, sessionId: `session-${id}` });
-  const sessionId = requireSessionId(created?.sessionId ?? '');
+  const created = existing === null;
+  const sessionId = existing ?? requireSessionId((await ctx.sessionController.create({
+    workspaceId: workspace.id, sessionId: 'session-' + id,
+  }))?.sessionId ?? '');
   try {
     const result = await ctx.sessionController.prompt({
       requestId: crypto.randomUUID(),
@@ -562,10 +574,9 @@ async function handleDispatch(ctx, config, request, signal) {
       content: [{ type: 'text', text: message }],
       clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }, signal);
-    return json({ ok: result.accepted === true, sessionId, created: true });
+    return json({ ok: result.accepted === true, sessionId, created });
   } catch (error) {
-    // Creation is durable even if prompt admission fails or its outcome is unknown.
-    return json({ ok: false, sessionId, created: true, phase: 'prompt' });
+    return json({ ok: false, sessionId, created, phase: 'prompt' });
   }
 }
 
@@ -815,7 +826,7 @@ function registerRoutes(ctx, config, languageServers) {
   route('/api/git.cards', ['GET'], (ctx, request, signal) => cards.list(request, signal));
   route('/api/git.card', ['GET'], (ctx, request, signal) => cards.detail(request, signal));
   route('/api/git.debug.configurations', ['GET'], (ctx, request) => debug.configurations(request));
-  route('/api/git.debug.status', ['GET'], (ctx, request) => debug.status(request));
+  route('/api/git.debug.status', ['GET'], (ctx, request, signal) => debug.status(request, signal));
   route('/api/git.debug.action', ['POST'], (ctx, request, signal) => debug.action(request, signal));
 }
 

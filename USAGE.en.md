@@ -150,9 +150,11 @@ Tests cover real Git file enumeration, real compiler and Pyright cross-file/type
 
 The editor uses [CodeMirror](https://codemirror.net/) (MIT). Controls use Lucide icons (ISC); file-type icons originate from vscode-icons (MIT).
 
-Browse and preview files in ordinary workspaces as well as Git repositories. When no preview is open, the file tree fills the available space. Git changes and history are available in Git repositories.
+Browse and preview files in ordinary workspaces as well as Git repositories. The workspace root lists regular folders first, then regular files, then names starting with a dot. Each group is sorted by name. Inside a folder, sibling files and folders share a name order. Numbers sort by value. When no preview is open, the file tree fills the available space. Git changes and history are available in Git repositories.
 
-Edit an existing UTF-8 workspace file directly in source view. Use Show ignored files to find Git-ignored files such as `.env`. For Markdown, switch from reading preview to source. The draft stays with the file when you switch tabs. Use **Save** or `⌘S` / `Ctrl+S` to write the file and refresh the preview and Git changes. Workspace or operating-system permission failures leave your draft open. If the disk version changed, you can view it while keeping your draft. The editor asks before discarding unsaved changes. Editing supports text files up to 512 KiB with consistent LF or CRLF line endings.
+Edit an existing UTF-8 workspace file directly in source view. Use Show ignored files to find Git-ignored files such as `.env`. For Markdown, switch from reading preview to source. An unsaved draft stays with its file when you switch tabs. Restoring the original text closes the empty draft automatically. Use **Save** or `⌘S` / `Ctrl+S` to write the file and refresh the preview and Git changes. Workspace or operating-system permission failures leave your draft open. If the disk version changed, you can view it while keeping your draft. The editor asks before discarding unsaved changes. Editing supports text files up to 512 KiB with consistent LF or CRLF line endings.
+
+Select workspace code, choose **Ask about selection**, and send a question. Workbench sends your question and the selected code to the current conversation in the left pane. Open a conversation in the same workspace before sending. Press Enter to send or Shift+Enter for a new line. The conversation uses the workspace’s usual permissions, so you can ask for file edits in a follow-up. The same action is available from the selection context menu.
 
 ## Python class relationships
 
